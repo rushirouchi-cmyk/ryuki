@@ -1,0 +1,15 @@
+{
+  "name": "akh-seminar-survey",
+  "version": "1.0.0",
+  "private": true,
+  "description": "旭化成ホームズ WEBセミナー終了後アンケート（Google Apps Script Web アプリ）",
+  "scripts": {
+    "test": "node tests/run-tests.js",
+    "test:ui": "node tests/ui-test.js",
+    "test:all": "node tests/run-tests.js && node tests/ui-test.js",
+    "preview": "node tests/build-preview.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

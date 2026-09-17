@@ -37,6 +37,12 @@
 | [docs/prompts.md](docs/prompts.md) | プロンプト設計方針とテンプレート一覧 |
 | [docs/roadmap.md](docs/roadmap.md) | フェーズ別の実装ロードマップ |
 
+## アプリケーション
+
+| アプリ | 内容 |
+| --- | --- |
+| [apps/seminar-survey](apps/seminar-survey/README.md) | 旭化成ホームズ WEBセミナー終了後アンケート（Google Apps Script Web アプリ + スプレッドシート連携）。参加経路（エージェント / 自社スカウト / 経路不明）の把握と選考希望者の抽出を行う。 |
+
 ## ステータス
 
 **設計フェーズ (2026-07)**: v0 設計ドキュメントを整備中。実装着手前レビューを想定。

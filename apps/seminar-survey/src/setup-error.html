@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>アンケート準備中</title>
+  <?!= include('styles'); ?>
+</head>
+<body>
+<div class="container" style="padding-top:28px;">
+  <div class="card">
+    <h1 class="lead-title">
+      <span class="sub">旭化成ホームズ株式会社</span>
+      アンケートは現在ご利用いただけません
+    </h1>
+    <p class="lead-text">
+      恐れ入りますが、アンケートの受付準備が完了していないため、現在ご回答いただけません。
+      お手数ですが、案内元の担当者へお問い合わせください。
+    </p>
+
+    <div class="notice warn" style="margin-top:18px;">
+      <strong>運用担当者の方へ</strong><br>
+      以下の設定が未完了です。Apps Script エディタで設定を行ってから再度公開してください。
+      （回答者に個人情報の取扱い条件を示さないまま公開しない仕様です）
+    </div>
+
+    <dl class="summary">
+      <? (missing || []).forEach(function (item) { ?>
+      <div class="summary-row">
+        <dt><?= item.key ?></dt>
+        <dd><strong><?= item.label ?></strong>：<?= item.reason ?><br>
+          <span style="font-size:12.5px;color:#5d6569;"><?= item.hint ?></span></dd>
+      </div>
+      <? }); ?>
+    </dl>
+
+    <div class="privacy-box" style="margin-top:18px;">
+      <strong>設定手順（概要）</strong>
+      <ul>
+        <li>Apps Script エディタの「プロジェクトの設定 &gt; スクリプト プロパティ」で値を登録する、または
+          エディタで <code>setConfig({...})</code> を実行する。</li>
+        <li>続いて <code>initializeSpreadsheet()</code> を実行し、スプレッドシートを初期化する。</li>
+        <li><code>showConfigStatus()</code> で「必須設定はすべて揃っています」と表示されることを確認する。</li>
+        <li>詳細は <code>docs/導入手順.md</code> を参照。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+</body>
+</html>

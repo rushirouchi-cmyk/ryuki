@@ -1,0 +1,331 @@
+<style>
+  /* =========================================================
+     旭化成ホームズ WEBセミナー アンケート
+     スマートフォン優先（375px 幅で崩れないこと）
+     ========================================================= */
+  :root {
+    --brand: #14503c;        /* 落ち着いたダークグリーン */
+    --brand-dark: #0e3b2c;
+    --brand-tint: #e8f0ec;
+    --accent: #8a6a3b;
+    --bg: #f7f5f1;
+    --surface: #ffffff;
+    --text: #23282b;
+    --text-sub: #5d6569;
+    --border: #d9d5cd;
+    --error: #b3261e;
+    --error-bg: #fdecea;
+    --radius: 10px;
+    --max-width: 600px;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP",
+                 "Yu Gothic", "Meiryo", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 16px;
+    line-height: 1.7;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* ---------- 進捗バー ---------- */
+  .progress-wrap {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px 8px;
+  }
+  .progress-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 12px;
+    color: var(--text-sub);
+    margin-bottom: 6px;
+  }
+  .progress-meta strong { color: var(--brand); font-size: 13px; }
+  .progress-bar {
+    height: 6px;
+    border-radius: 99px;
+    background: #e5e1d9;
+    overflow: hidden;
+  }
+  .progress-bar > span {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: var(--brand);
+    border-radius: 99px;
+    transition: width .3s ease;
+  }
+
+  /* ---------- レイアウト ---------- */
+  .container {
+    max-width: var(--max-width);
+    margin: 0 auto;
+    padding: 20px 16px 120px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 16px;
+    margin-bottom: 16px;
+  }
+  .lead-title {
+    font-size: 19px;
+    line-height: 1.5;
+    font-weight: 700;
+    color: var(--brand);
+    margin: 0 0 12px;
+  }
+  .lead-title .sub { display: block; font-size: 13px; color: var(--text-sub); font-weight: 400; margin-bottom: 4px; }
+  .lead-text { font-size: 14px; color: var(--text-sub); margin: 0 0 4px; }
+  .section-title { font-size: 16px; font-weight: 700; margin: 0 0 14px; color: var(--brand); }
+
+  /* ---------- 質問 ---------- */
+  .question { margin-bottom: 26px; }
+  .question:last-child { margin-bottom: 8px; }
+  .q-label {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .q-note { font-size: 12.5px; color: var(--text-sub); margin: 0 0 10px; }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.6;
+    padding: 0 6px;
+    border-radius: 4px;
+    margin-left: 6px;
+    vertical-align: 2px;
+  }
+  .badge.required { background: var(--error-bg); color: var(--error); }
+  .badge.optional { background: #eeeae2; color: var(--text-sub); }
+
+  /* ---------- 選択肢（大きく押しやすいボタン） ---------- */
+  .options { display: flex; flex-direction: column; gap: 10px; }
+  .option {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 56px;
+    padding: 14px 14px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-size: 15px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .option .mark {
+    flex: 0 0 auto;
+    width: 20px; height: 20px;
+    margin-top: 2px;
+    border: 2px solid #b6b0a5;
+    border-radius: 50%;
+    background: #fff;
+    position: relative;
+  }
+  .option .mark.square { border-radius: 5px; }
+  .option .text { flex: 1 1 auto; }
+  .option:active { background: #f4f2ee; }
+  .option.selected { border-color: var(--brand); background: var(--brand-tint); }
+  .option.selected .mark { border-color: var(--brand); }
+  .option.selected .mark::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    background: var(--brand);
+  }
+  /* チェックボックス（同意取得用）。丸型の指定を打ち消してチェックマークを描く */
+  .option.selected .mark.square { background: var(--brand); }
+  .option.selected .mark.square::after {
+    inset: auto;
+    left: 4px;
+    top: 1px;
+    width: 6px;
+    height: 11px;
+    border-radius: 1px;
+    background: transparent;
+    border: solid #fff;
+    border-width: 0 2.5px 2.5px 0;
+    transform: rotate(45deg);
+  }
+  .option.selected .text { font-weight: 700; }
+  .options.inline { flex-direction: row; }
+  .options.inline .option { flex: 1 1 0; justify-content: center; align-items: center; text-align: center; }
+
+  /* ---------- 入力欄 ---------- */
+  .field { margin-bottom: 16px; }
+  .field:last-child { margin-bottom: 0; }
+  /* 入力欄の見出しラベル。直下の label のみ対象にする
+     （.options 内のチェックボックス用 label を block 化しないため） */
+  .field > label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+  input[type="text"], input[type="email"], input[type="tel"], textarea {
+    width: 100%;
+    padding: 12px;
+    font-size: 16px; /* iOS の自動ズーム防止 */
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+  }
+  input:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(20,80,60,.12); }
+  textarea { min-height: 96px; resize: vertical; line-height: 1.6; }
+  .char-count { font-size: 11.5px; color: var(--text-sub); text-align: right; margin-top: 4px; }
+  .field-error { color: var(--error); font-size: 12.5px; margin-top: 6px; display: none; }
+  .field.has-error input, .field.has-error textarea { border-color: var(--error); background: #fffafa; }
+  .field.has-error .field-error { display: block; }
+
+  /* ---------- 注記・同意 ---------- */
+  .notice {
+    background: var(--brand-tint);
+    border-left: 3px solid var(--brand);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-size: 13px;
+    color: #1d4133;
+    margin-bottom: 18px;
+  }
+  .notice.warn { background: #fdf6e7; border-left-color: var(--accent); color: #6c5223; }
+  .privacy-box {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    background: #fbfaf8;
+    font-size: 12.5px;
+    color: var(--text-sub);
+    margin-bottom: 12px;
+  }
+  .privacy-box ul { margin: 6px 0 0; padding-left: 1.2em; }
+  .privacy-box a { color: var(--brand); }
+
+  /* ---------- 確認画面 ---------- */
+  .summary { border-top: 1px solid var(--border); }
+  .summary-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 11px 2px;
+    border-bottom: 1px solid var(--border);
+  }
+  .summary-row dt { font-size: 12px; color: var(--text-sub); margin: 0; }
+  .summary-row dd { font-size: 15px; margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .summary-row dd.empty { color: #9aa0a3; }
+
+  /* ---------- ボタン ---------- */
+  .actions {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    background: rgba(255,255,255,.96);
+    border-top: 1px solid var(--border);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    display: flex;
+    gap: 10px;
+    z-index: 15;
+  }
+  .actions-inner {
+    max-width: var(--max-width);
+    margin: 0 auto;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+  }
+  .btn {
+    flex: 1 1 0;
+    min-height: 52px;
+    padding: 12px 16px;
+    font-size: 16px;
+    font-weight: 700;
+    font-family: inherit;
+    border-radius: var(--radius);
+    border: 1.5px solid transparent;
+    cursor: pointer;
+  }
+  .btn-primary { background: var(--brand); color: #fff; }
+  .btn-primary:active { background: var(--brand-dark); }
+  .btn-primary:disabled { background: #9ab3a9; cursor: not-allowed; }
+  .btn-secondary { background: #fff; color: var(--brand); border-color: var(--border); flex: 0 0 34%; }
+  .btn-text { background: none; border: none; color: var(--brand); text-decoration: underline; font-size: 13px; padding: 8px; cursor: pointer; font-family: inherit; }
+
+  /* ---------- エラー表示 ---------- */
+  .alert {
+    display: none;
+    background: var(--error-bg);
+    border: 1px solid #f2c4c0;
+    color: #8c1d18;
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 13.5px;
+    margin-bottom: 16px;
+  }
+  .alert.show { display: block; }
+  .alert ul { margin: 6px 0 0; padding-left: 1.2em; }
+
+  /* ---------- 送信中ローディング ---------- */
+  .overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(255,255,255,.88);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .overlay.show { display: flex; }
+  .spinner {
+    width: 38px; height: 38px;
+    border: 3px solid #d6ded9;
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .overlay p { font-size: 14px; color: var(--brand); margin: 0; font-weight: 700; }
+
+  /* ---------- 完了画面 ---------- */
+  .done-icon {
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    background: var(--brand-tint);
+    color: var(--brand);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+    margin: 0 auto 14px;
+  }
+  .done-title { text-align: center; font-size: 18px; font-weight: 700; color: var(--brand); margin: 0 0 14px; }
+  .done-lines p { font-size: 14.5px; margin: 0 0 10px; }
+  .done-meta { font-size: 12px; color: var(--text-sub); border-top: 1px solid var(--border); padding-top: 12px; margin-top: 16px; }
+  .done-meta dt { font-weight: 700; }
+
+  .footer-note { font-size: 11.5px; color: var(--text-sub); text-align: center; padding: 0 4px; }
+  .footer-note a { color: var(--brand); }
+
+  .hidden { display: none !important; }
+
+  /* 320〜375px でも余白が詰まりすぎないよう調整 */
+  @media (max-width: 380px) {
+    .container { padding: 16px 12px 116px; }
+    .card { padding: 16px 13px; }
+    .lead-title { font-size: 17.5px; }
+    .option { font-size: 14.5px; padding: 13px 12px; }
+    .btn { font-size: 15px; }
+  }
+</style>

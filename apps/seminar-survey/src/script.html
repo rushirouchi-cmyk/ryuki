@@ -1,0 +1,886 @@
+<script>
+/* =========================================================================
+   旭化成ホームズ WEBセミナー アンケート クライアントスクリプト
+   - ステップ形式のフォーム制御
+   - 入力内容の一時保存（通信エラー時に回答を失わない）
+   - 二重送信防止（送信中ロック＋サーバー側の冪等トークン）
+   ========================================================================= */
+(function () {
+  'use strict';
+
+  var BOOT = window.__BOOT__ || {};
+  var STORAGE_KEY = 'akh-seminar-survey-v1';
+
+  /* ---------------------------------------------------------------------
+     状態
+     --------------------------------------------------------------------- */
+  var state = {
+    clientToken: '',
+    route: '',
+    satisfaction: '',
+    intent: '',
+    questions: '',
+    agent: { company: '', person: '', candidateName: '' },
+    direct: { media: '', mediaOther: '', wantsContact: null, name: '', email: '', phone: '', consent: false },
+    other: { source: '', wantsContact: null, name: '', email: '', phone: '', consent: false }
+  };
+
+  var stepIndex = 0;        // 0:経路 1:共通 2:経路別 3:確認
+  var submitting = false;   // 送信中フラグ（二重送信防止）
+  var lastResult = null;    // 送信成功結果
+
+  var STEP_META = [
+    { id: 'route', label: 'ご案内元の確認' },
+    { id: 'common', label: 'セミナーについて' },
+    { id: 'branch', label: '今後のご案内について' },
+    { id: 'confirm', label: 'ご回答内容の確認' }
+  ];
+
+  /* ---------------------------------------------------------------------
+     ユーティリティ
+     --------------------------------------------------------------------- */
+  function $(id) { return document.getElementById(id); }
+  function show(el) { if (el) el.classList.remove('hidden'); }
+  function hide(el) { if (el) el.classList.add('hidden'); }
+
+  /** 衝突しない送信トークンを生成（サーバー側の冪等キー） */
+  function newToken() {
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    var out = '';
+    var bytes;
+    try {
+      bytes = new Uint8Array(24);
+      window.crypto.getRandomValues(bytes);
+    } catch (e) {
+      bytes = null;
+    }
+    for (var i = 0; i < 24; i++) {
+      var n = bytes ? bytes[i] : Math.floor(Math.random() * 256);
+      out += chars.charAt(n % chars.length);
+    }
+    return out;
+  }
+
+  function isValidEmail(value) {
+    var s = String(value || '').trim();
+    if (!s || s.length > 254) return false;
+    if (/[\s,;:<>()\[\]\\"]/.test(s) || /\.\./.test(s)) return false;
+    return /^[A-Za-z0-9!#$%&'*+\/=?^_`{|}~.-]+@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/.test(s);
+  }
+
+  function isValidPhone(value) {
+    var s = String(value || '').trim();
+    if (!s) return true;
+    if (s.length > 30) return false;
+    if (!/^[0-9+\-()\s\u3000]+$/.test(s)) return false;
+    var digits = s.replace(/[^0-9]/g, '');
+    return digits.length >= 9 && digits.length <= 15;
+  }
+
+  function labelFor(group, code) {
+    var list = (BOOT.choices && BOOT.choices[group]) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].code === code) return list[i].label;
+    }
+    return '';
+  }
+
+  /* ---------------------------------------------------------------------
+     一時保存（通信エラー時も回答を保持する）
+     --------------------------------------------------------------------- */
+  function saveDraft() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        state: state, stepIndex: stepIndex, submitted: lastResult
+      }));
+    } catch (e) { /* プライベートモード等で保存できない場合は無視 */ }
+  }
+
+  function loadDraft() {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) { return null; }
+  }
+
+  /** 送信完了後の保存（個人情報は残さず、完了情報と冪等トークンのみ保持） */
+  function saveSubmitted() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        state: { clientToken: state.clientToken },
+        stepIndex: 0,
+        submitted: lastResult
+      }));
+    } catch (e) { /* noop */ }
+  }
+
+  function clearDraft() {
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch (e) { /* noop */ }
+  }
+
+  /* ---------------------------------------------------------------------
+     選択肢の描画
+     --------------------------------------------------------------------- */
+  function renderOptions(containerId, group, name, onSelect) {
+    var container = $(containerId);
+    if (!container) return;
+    var list = (BOOT.choices && BOOT.choices[group]) || [];
+    container.innerHTML = '';
+    list.forEach(function (choice) {
+      var label = document.createElement('label');
+      label.className = 'option';
+      label.setAttribute('data-code', choice.code);
+
+      var input = document.createElement('input');
+      input.type = 'radio';
+      input.name = name;
+      input.value = choice.code;
+
+      var mark = document.createElement('span');
+      mark.className = 'mark';
+
+      var text = document.createElement('span');
+      text.className = 'text';
+      text.textContent = choice.label;
+
+      label.appendChild(input);
+      label.appendChild(mark);
+      label.appendChild(text);
+      container.appendChild(label);
+
+      input.addEventListener('change', function () {
+        Array.prototype.forEach.call(container.querySelectorAll('.option'), function (el) {
+          el.classList.remove('selected');
+        });
+        label.classList.add('selected');
+        onSelect(choice.code);
+        saveDraft();
+      });
+    });
+  }
+
+  function renderYesNo(containerId, name, yesLabel, noLabel, onSelect) {
+    var container = $(containerId);
+    if (!container) return;
+    container.innerHTML = '';
+    [{ code: 'yes', label: yesLabel }, { code: 'no', label: noLabel }].forEach(function (choice) {
+      var label = document.createElement('label');
+      label.className = 'option';
+      label.setAttribute('data-code', choice.code);
+      var input = document.createElement('input');
+      input.type = 'radio';
+      input.name = name;
+      input.value = choice.code;
+      var mark = document.createElement('span');
+      mark.className = 'mark';
+      var text = document.createElement('span');
+      text.className = 'text';
+      text.textContent = choice.label;
+      label.appendChild(input);
+      label.appendChild(mark);
+      label.appendChild(text);
+      container.appendChild(label);
+      input.addEventListener('change', function () {
+        Array.prototype.forEach.call(container.querySelectorAll('.option'), function (el) {
+          el.classList.remove('selected');
+        });
+        label.classList.add('selected');
+        onSelect(choice.code === 'yes');
+        saveDraft();
+      });
+    });
+  }
+
+  function markSelected(containerId, code) {
+    var container = $(containerId);
+    if (!container || code === '' || code === null || code === undefined) return;
+    var target = container.querySelector('.option[data-code="' + code + '"]');
+    if (!target) return;
+    target.classList.add('selected');
+    var input = target.querySelector('input');
+    if (input) input.checked = true;
+  }
+
+  /* ---------------------------------------------------------------------
+     個人情報の利用目的テキスト
+     --------------------------------------------------------------------- */
+  function privacyHtml(purpose) {
+    var months = BOOT.retentionMonths || '';
+    var url = BOOT.privacyPolicyUrl || '';
+    var window_ = BOOT.contactWindow || '';
+    var mail = BOOT.contactEmail || '';
+    var html = '<strong>個人情報の利用目的について</strong><ul>' +
+      '<li>お預かりした氏名・メールアドレス・電話番号は、' + purpose + 'のみに利用します。</li>' +
+      '<li>上記の目的以外には利用せず、ご本人の同意なく第三者へ提供しません。</li>' +
+      '<li>保存期間：取得から' + months + 'ヶ月（期間経過後は削除します）</li>' +
+      '<li>保存先：旭化成ホームズ採用担当が管理する Google スプレッドシート（閲覧権限は採用担当者に限定）</li>' +
+      '<li>お問い合わせ窓口：' + window_ + '（<a href="mailto:' + mail + '">' + mail + '</a>）</li>';
+    if (url) {
+      html += '<li><a href="' + url + '" target="_blank" rel="noopener">個人情報の取扱いについて（プライバシーポリシー）</a></li>';
+    }
+    html += '</ul>';
+    return html;
+  }
+
+  /* ---------------------------------------------------------------------
+     画面遷移
+     --------------------------------------------------------------------- */
+  function branchStepId() {
+    if (state.route === 'AGENT') return 'step-agent';
+    if (state.route === 'DIRECT') return 'step-direct';
+    return 'step-other';
+  }
+
+  function allStepElements() {
+    return ['step-route', 'step-common', 'step-agent', 'step-direct', 'step-other', 'step-confirm', 'step-done'];
+  }
+
+  function render() {
+    allStepElements().forEach(function (id) { hide($(id)); });
+
+    if (lastResult) {
+      renderDone();
+      return;
+    }
+
+    var meta = STEP_META[stepIndex];
+    if (meta.id === 'route') show($('step-route'));
+    if (meta.id === 'common') show($('step-common'));
+    if (meta.id === 'branch') {
+      show($(branchStepId()));
+      refreshBranchVisibility();
+    }
+    if (meta.id === 'confirm') {
+      show($('step-confirm'));
+      renderSummary();
+    }
+
+    // 進捗
+    show($('progressWrap'));
+    $('progressLabel').textContent = meta.label;
+    $('progressStep').textContent = String(stepIndex + 1);
+    $('progressTotal').textContent = String(STEP_META.length);
+    $('progressFill').style.width = Math.round(((stepIndex + 1) / STEP_META.length) * 100) + '%';
+
+    // ボタン
+    show($('actions'));
+    var back = $('btn-back');
+    var next = $('btn-next');
+    if (stepIndex === 0) { hide(back); } else { show(back); }
+    next.disabled = false;
+    next.textContent = (meta.id === 'confirm') ? '送信する' : '次へ';
+
+    window.scrollTo(0, 0);
+  }
+
+  function renderDone() {
+    hide($('progressWrap'));
+    hide($('actions'));
+    hide($('alertBox'));
+    $('alertBox').classList.remove('show');
+    show($('step-done'));
+
+    var completion = lastResult.completion || { title: 'ご回答ありがとうございました。', lines: [] };
+    $('done-title').textContent = completion.title;
+    var box = $('done-lines');
+    box.innerHTML = '';
+    (completion.lines || []).forEach(function (line) {
+      var p = document.createElement('p');
+      p.textContent = line;
+      box.appendChild(p);
+    });
+    $('done-response-id').textContent = lastResult.responseId || '';
+    $('done-contact').textContent = (BOOT.contactWindow || '') + (BOOT.contactEmail ? '（' + BOOT.contactEmail + '）' : '');
+    $('done-privacy').innerHTML = BOOT.privacyPolicyUrl
+      ? 'ご回答内容の取扱いは<a href="' + BOOT.privacyPolicyUrl + '" target="_blank" rel="noopener">個人情報の取扱いについて</a>をご確認ください。'
+      : '';
+    window.scrollTo(0, 0);
+  }
+
+  /** 経路別画面の表示条件を更新する（Q2 の回答に連動） */
+  function refreshBranchVisibility() {
+    var noApply = (state.intent === 'NO_APPLY');
+
+    // 3-A: エージェント経由
+    if (state.route === 'AGENT') {
+      if (state.intent === 'APPLY') show($('agent-apply-note')); else hide($('agent-apply-note'));
+      $('agent-privacy').innerHTML = privacyHtml('ご紹介元エージェントを通じた選考のご案内・ご確認');
+    }
+
+    // 3-B: 自社スカウト経由
+    if (state.route === 'DIRECT') {
+      if (state.direct.media === 'OTHER') show($('field-media-other')); else hide($('field-media-other'));
+      if (noApply) {
+        hide($('q-direct-contact'));
+        hide($('direct-contact-fields'));
+      } else {
+        show($('q-direct-contact'));
+        $('direct-contact-label').textContent = (state.intent === 'APPLY')
+          ? '選考に進むためのご案内を希望されますか？'
+          : '疑問点への回答や追加情報の案内を希望されますか？';
+        if (state.direct.wantsContact === true) {
+          show($('direct-contact-fields'));
+          $('direct-privacy').innerHTML = privacyHtml(
+            (state.intent === 'APPLY') ? '本セミナー後の選考に関するご案内' : 'ご質問への回答および追加情報のご案内');
+        } else {
+          hide($('direct-contact-fields'));
+        }
+      }
+    }
+
+    // 3-C: その他・不明
+    if (state.route === 'UNKNOWN') {
+      if (noApply) {
+        hide($('q-other-contact'));
+        hide($('other-contact-fields'));
+      } else {
+        show($('q-other-contact'));
+        $('other-contact-label').textContent = (state.intent === 'APPLY')
+          ? '選考に進むためのご案内を希望されますか？'
+          : '疑問点への回答や追加情報の案内を希望されますか？';
+        if (state.other.wantsContact === true) {
+          show($('other-contact-fields'));
+          $('other-privacy').innerHTML = privacyHtml(
+            (state.intent === 'APPLY') ? '本セミナー後の選考に関するご案内' : 'ご質問への回答および追加情報のご案内');
+        } else {
+          hide($('other-contact-fields'));
+        }
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------------
+     確認画面
+     --------------------------------------------------------------------- */
+  function renderSummary() {
+    var rows = [];
+    rows.push(['ご案内元', labelFor('route', state.route)]);
+    rows.push(['セミナーのご感想', labelFor('satisfaction', state.satisfaction)]);
+    rows.push(['選考に関するご意向', labelFor('intent', state.intent)]);
+    rows.push(['ご質問・ご不明点', state.questions]);
+
+    if (state.route === 'AGENT') {
+      rows.push(['ご紹介元のエージェント会社名', state.agent.company]);
+      rows.push(['担当エージェント名', state.agent.person]);
+      rows.push(['お名前', state.agent.candidateName]);
+    } else if (state.route === 'DIRECT') {
+      rows.push(['ご案内を受け取った媒体', labelFor('media', state.direct.media) +
+        (state.direct.media === 'OTHER' && state.direct.mediaOther ? '（' + state.direct.mediaOther + '）' : '')]);
+      if (state.intent !== 'NO_APPLY') {
+        rows.push(['今後のご案内', state.direct.wantsContact === true ? '希望する'
+          : (state.direct.wantsContact === false ? '希望しない' : '')]);
+        if (state.direct.wantsContact === true) {
+          rows.push(['お名前', state.direct.name]);
+          rows.push(['メールアドレス', state.direct.email]);
+          rows.push(['電話番号', state.direct.phone]);
+          rows.push(['個人情報の利用目的への同意', state.direct.consent ? '同意する' : '']);
+        }
+      }
+    } else if (state.route === 'UNKNOWN') {
+      rows.push(['セミナーを知ったきっかけ', state.other.source]);
+      if (state.intent !== 'NO_APPLY') {
+        rows.push(['今後のご案内', state.other.wantsContact === true ? '希望する'
+          : (state.other.wantsContact === false ? '希望しない' : '')]);
+        if (state.other.wantsContact === true) {
+          rows.push(['お名前', state.other.name]);
+          rows.push(['メールアドレス', state.other.email]);
+          rows.push(['電話番号', state.other.phone]);
+          rows.push(['個人情報の利用目的への同意', state.other.consent ? '同意する' : '']);
+        }
+      }
+    }
+
+    var dl = $('summary');
+    dl.innerHTML = '';
+    rows.forEach(function (row) {
+      var wrap = document.createElement('div');
+      wrap.className = 'summary-row';
+      var dt = document.createElement('dt');
+      dt.textContent = row[0];
+      var dd = document.createElement('dd');
+      if (row[1]) {
+        dd.textContent = row[1];
+      } else {
+        dd.textContent = '（未入力）';
+        dd.className = 'empty';
+      }
+      wrap.appendChild(dt);
+      wrap.appendChild(dd);
+      dl.appendChild(wrap);
+    });
+
+    var hasPersonalData = (state.route === 'DIRECT' && state.direct.wantsContact === true) ||
+      (state.route === 'UNKNOWN' && state.other.wantsContact === true) ||
+      (state.route === 'AGENT' && !!state.agent.candidateName);
+    $('confirm-privacy').innerHTML = hasPersonalData
+      ? 'ご入力いただいた情報は、採用に関するご案内・ご質問への対応のために利用し、取得から' +
+        (BOOT.retentionMonths || '') + 'ヶ月経過後に削除します。'
+      : 'ご回答は統計的な把握と今後のご案内の改善に利用します。';
+  }
+
+  /* ---------------------------------------------------------------------
+     入力検証（クライアント側。サーバー側でも同等の検証を行う）
+     --------------------------------------------------------------------- */
+  function setFieldError(fieldId, message) {
+    var field = $(fieldId);
+    if (!field) return;
+    field.classList.add('has-error');
+    var p = field.querySelector('.field-error');
+    if (p && message) p.textContent = message;
+  }
+
+  function clearFieldError(fieldId) {
+    var field = $(fieldId);
+    if (!field) return;
+    field.classList.remove('has-error');
+  }
+
+  function setChoiceError(errId, message) {
+    var el = $(errId);
+    if (!el) return;
+    el.style.display = 'block';
+    if (message) el.textContent = message;
+  }
+
+  function clearChoiceError(errId) {
+    var el = $(errId);
+    if (el) el.style.display = 'none';
+  }
+
+  function validateCurrentStep() {
+    var errors = [];
+    var meta = STEP_META[stepIndex];
+
+    if (meta.id === 'route') {
+      clearChoiceError('err-route');
+      if (!state.route) {
+        setChoiceError('err-route', 'ご案内元をお選びください。');
+        errors.push('ご案内元をお選びください。');
+      }
+    }
+
+    if (meta.id === 'common') {
+      clearChoiceError('err-satisfaction');
+      clearChoiceError('err-intent');
+      clearFieldError('field-questions');
+      if (!state.satisfaction) {
+        setChoiceError('err-satisfaction', 'セミナーのご感想をお選びください。');
+        errors.push('Q1 セミナーのご感想をお選びください。');
+      }
+      if (!state.intent) {
+        setChoiceError('err-intent', '選考に関するご意向をお選びください。');
+        errors.push('Q2 選考に関するご意向をお選びください。');
+      }
+      if (state.questions.length > 2000) {
+        setFieldError('field-questions', 'ご質問は2000文字以内でご入力ください。');
+        errors.push('Q3 ご質問は2000文字以内でご入力ください。');
+      }
+    }
+
+    if (meta.id === 'branch') {
+      if (state.route === 'DIRECT') {
+        clearChoiceError('err-media');
+        clearChoiceError('err-direct-wish');
+        ['field-direct-name', 'field-direct-email', 'field-direct-phone', 'field-direct-consent'].forEach(clearFieldError);
+        if (!state.direct.media) {
+          setChoiceError('err-media', 'ご案内を受け取った媒体をお選びください。');
+          errors.push('Q4 ご案内を受け取った媒体をお選びください。');
+        }
+        if (state.intent !== 'NO_APPLY') {
+          if (state.direct.wantsContact === null) {
+            setChoiceError('err-direct-wish', 'ご案内の希望をお選びください。');
+            errors.push('Q5 ご案内の希望をお選びください。');
+          } else if (state.direct.wantsContact === true) {
+            errors = errors.concat(validateContact('direct', state.direct));
+          }
+        }
+      } else if (state.route === 'UNKNOWN') {
+        clearChoiceError('err-other-wish');
+        ['field-other-name', 'field-other-email', 'field-other-phone', 'field-other-consent'].forEach(clearFieldError);
+        if (state.intent !== 'NO_APPLY') {
+          if (state.other.wantsContact === null) {
+            setChoiceError('err-other-wish', 'ご案内の希望をお選びください。');
+            errors.push('Q5 ご案内の希望をお選びください。');
+          } else if (state.other.wantsContact === true) {
+            errors = errors.concat(validateContact('other', state.other));
+          }
+        }
+      }
+      // エージェント経由（3-A）は全項目任意のため検証なし
+    }
+
+    return errors;
+  }
+
+  function validateContact(prefix, data) {
+    var errors = [];
+    if (!data.name) {
+      setFieldError('field-' + prefix + '-name', 'お名前をご入力ください。');
+      errors.push('お名前をご入力ください。');
+    }
+    if (!data.email) {
+      setFieldError('field-' + prefix + '-email', 'メールアドレスをご入力ください。');
+      errors.push('メールアドレスをご入力ください。');
+    } else if (!isValidEmail(data.email)) {
+      setFieldError('field-' + prefix + '-email', 'メールアドレスの形式をご確認ください。');
+      errors.push('メールアドレスの形式をご確認ください。');
+    }
+    if (!isValidPhone(data.phone)) {
+      setFieldError('field-' + prefix + '-phone', '電話番号の形式をご確認ください。');
+      errors.push('電話番号の形式をご確認ください。');
+    }
+    if (!data.consent) {
+      setFieldError('field-' + prefix + '-consent', '個人情報の利用目的にご同意ください。');
+      errors.push('個人情報の利用目的にご同意ください。');
+    }
+    return errors;
+  }
+
+  /* ---------------------------------------------------------------------
+     エラー表示
+     --------------------------------------------------------------------- */
+  function showAlert(message, details) {
+    var box = $('alertBox');
+    box.innerHTML = '';
+    var p = document.createElement('div');
+    p.textContent = message;
+    box.appendChild(p);
+    if (details && details.length) {
+      var ul = document.createElement('ul');
+      details.forEach(function (d) {
+        var li = document.createElement('li');
+        li.textContent = d;
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+    box.classList.add('show');
+    window.scrollTo(0, 0);
+  }
+
+  function hideAlert() {
+    var box = $('alertBox');
+    box.classList.remove('show');
+    box.innerHTML = '';
+  }
+
+  /* ---------------------------------------------------------------------
+     送信
+     --------------------------------------------------------------------- */
+  function buildPayload() {
+    var payload = {
+      clientToken: state.clientToken,
+      route: state.route,
+      satisfaction: state.satisfaction,
+      intent: state.intent,
+      questions: state.questions
+    };
+    if (state.route === 'AGENT') {
+      payload.agent = {
+        company: state.agent.company,
+        person: state.agent.person,
+        candidateName: state.agent.candidateName
+      };
+    } else if (state.route === 'DIRECT') {
+      payload.direct = {
+        media: state.direct.media,
+        mediaOther: state.direct.media === 'OTHER' ? state.direct.mediaOther : '',
+        wantsContact: state.direct.wantsContact === true,
+        name: state.direct.name,
+        email: state.direct.email,
+        phone: state.direct.phone,
+        consent: state.direct.consent === true
+      };
+    } else {
+      payload.other = {
+        source: state.other.source,
+        wantsContact: state.other.wantsContact === true,
+        name: state.other.name,
+        email: state.other.email,
+        phone: state.other.phone,
+        consent: state.other.consent === true
+      };
+    }
+    return payload;
+  }
+
+  function submit() {
+    if (submitting) return;           // 二重送信防止（連打）
+    if (lastResult) return;           // 送信済み
+
+    var errors = validateCurrentStep();
+    if (errors.length) {
+      showAlert('ご入力内容をご確認ください。', errors);
+      return;
+    }
+
+    submitting = true;
+    hideAlert();
+    $('btn-next').disabled = true;
+    $('btn-back').disabled = true;
+    $('overlay').classList.add('show');
+
+    var finish = function () {
+      submitting = false;
+      $('overlay').classList.remove('show');
+      $('btn-next').disabled = false;
+      $('btn-back').disabled = false;
+    };
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        finish();
+        if (res && res.ok) {
+          lastResult = res;
+          // 送信後は端末に個人情報を残さない。リロード時の重複送信を防ぐため
+          // 完了情報と送信トークンのみを保存する。
+          saveSubmitted();
+          render();
+        } else if (res && res.errors && res.errors.length) {
+          showAlert(res.message || 'ご入力内容をご確認ください。', res.errors.map(function (e) { return e.message; }));
+          applyServerErrors(res.errors);
+        } else {
+          showAlert((res && res.message) || '送信に失敗しました。時間をおいて「送信する」をもう一度お試しください。');
+          if (res && res.retryable) $('btn-next').textContent = '再送信する';
+        }
+      })
+      .withFailureHandler(function (err) {
+        finish();
+        // 通信エラー。入力内容は保持されているため、同じトークンで再送できる。
+        saveDraft();
+        showAlert('通信エラーが発生しました。ご回答内容は保持されています。電波状況をご確認のうえ「再送信する」を押してください。');
+        $('btn-next').textContent = '再送信する';
+      })
+      .submitSurvey(buildPayload());
+  }
+
+  /** サーバー側の検証エラーを該当フィールドに反映する */
+  function applyServerErrors(errors) {
+    errors.forEach(function (e) {
+      var map = {
+        'direct.name': 'field-direct-name',
+        'direct.email': 'field-direct-email',
+        'direct.phone': 'field-direct-phone',
+        'direct.consent': 'field-direct-consent',
+        'other.name': 'field-other-name',
+        'other.email': 'field-other-email',
+        'other.phone': 'field-other-phone',
+        'other.consent': 'field-other-consent',
+        'questions': 'field-questions'
+      };
+      if (map[e.field]) setFieldError(map[e.field], e.message);
+    });
+  }
+
+  /* ---------------------------------------------------------------------
+     イベント登録
+     --------------------------------------------------------------------- */
+  function bindTextInput(inputId, getter, setter, fieldId) {
+    var el = $(inputId);
+    if (!el) return;
+    el.addEventListener('input', function () {
+      setter(el.value);
+      if (fieldId) clearFieldError(fieldId);
+      saveDraft();
+    });
+    el.value = getter() || '';
+  }
+
+  function bindEvents() {
+    // 画面1: 参加経路
+    renderOptions('opt-route', 'route', 'route', function (code) {
+      state.route = code;
+      clearChoiceError('err-route');
+    });
+
+    // 画面2: 共通
+    renderOptions('opt-satisfaction', 'satisfaction', 'satisfaction', function (code) {
+      state.satisfaction = code;
+      clearChoiceError('err-satisfaction');
+    });
+    renderOptions('opt-intent', 'intent', 'intent', function (code) {
+      state.intent = code;
+      clearChoiceError('err-intent');
+      // 意向が変わると経路別画面の表示条件も変わる
+      if (code === 'NO_APPLY') {
+        state.direct.wantsContact = null;
+        state.other.wantsContact = null;
+      }
+    });
+
+    var questions = $('in-questions');
+    questions.addEventListener('input', function () {
+      state.questions = questions.value;
+      $('count-questions').textContent = String(questions.value.length);
+      clearFieldError('field-questions');
+      saveDraft();
+    });
+
+    // 画面3-A
+    bindTextInput('in-agent-company', function () { return state.agent.company; },
+      function (v) { state.agent.company = v; }, 'field-agent-company');
+    bindTextInput('in-agent-person', function () { return state.agent.person; },
+      function (v) { state.agent.person = v; }, 'field-agent-person');
+    bindTextInput('in-agent-name', function () { return state.agent.candidateName; },
+      function (v) { state.agent.candidateName = v; }, 'field-agent-name');
+
+    // 画面3-B
+    renderOptions('opt-media', 'media', 'media', function (code) {
+      state.direct.media = code;
+      clearChoiceError('err-media');
+      refreshBranchVisibility();
+    });
+    renderYesNo('opt-direct-wish', 'directWish', '希望する', '希望しない', function (yes) {
+      state.direct.wantsContact = yes;
+      clearChoiceError('err-direct-wish');
+      refreshBranchVisibility();
+    });
+    bindTextInput('in-media-other', function () { return state.direct.mediaOther; },
+      function (v) { state.direct.mediaOther = v; }, 'field-media-other');
+    bindTextInput('in-direct-name', function () { return state.direct.name; },
+      function (v) { state.direct.name = v; }, 'field-direct-name');
+    bindTextInput('in-direct-email', function () { return state.direct.email; },
+      function (v) { state.direct.email = v; }, 'field-direct-email');
+    bindTextInput('in-direct-phone', function () { return state.direct.phone; },
+      function (v) { state.direct.phone = v; }, 'field-direct-phone');
+    bindCheckbox('in-direct-consent', 'opt-direct-consent', 'field-direct-consent',
+      function (v) { state.direct.consent = v; });
+
+    // 画面3-C
+    renderYesNo('opt-other-wish', 'otherWish', '希望する', '希望しない', function (yes) {
+      state.other.wantsContact = yes;
+      clearChoiceError('err-other-wish');
+      refreshBranchVisibility();
+    });
+    bindTextInput('in-other-source', function () { return state.other.source; },
+      function (v) { state.other.source = v; }, 'field-other-source');
+    bindTextInput('in-other-name', function () { return state.other.name; },
+      function (v) { state.other.name = v; }, 'field-other-name');
+    bindTextInput('in-other-email', function () { return state.other.email; },
+      function (v) { state.other.email = v; }, 'field-other-email');
+    bindTextInput('in-other-phone', function () { return state.other.phone; },
+      function (v) { state.other.phone = v; }, 'field-other-phone');
+    bindCheckbox('in-other-consent', 'opt-other-consent', 'field-other-consent',
+      function (v) { state.other.consent = v; });
+
+    // ナビゲーション
+    $('btn-next').addEventListener('click', function () {
+      if (submitting) return;
+      var meta = STEP_META[stepIndex];
+      if (meta.id === 'confirm') {
+        submit();
+        return;
+      }
+      var errors = validateCurrentStep();
+      if (errors.length) {
+        showAlert('ご入力内容をご確認ください。', errors);
+        return;
+      }
+      hideAlert();
+      stepIndex = Math.min(stepIndex + 1, STEP_META.length - 1);
+      saveDraft();
+      render();
+    });
+
+    $('btn-back').addEventListener('click', function () {
+      if (submitting) return;
+      hideAlert();
+      stepIndex = Math.max(stepIndex - 1, 0);
+      saveDraft();
+      render();
+    });
+
+    $('btn-restart').addEventListener('click', function () {
+      clearDraft();
+      window.location.reload();
+    });
+  }
+
+  function bindCheckbox(inputId, optionId, fieldId, setter) {
+    var input = $(inputId);
+    var option = $(optionId);
+    if (!input || !option) return;
+    input.addEventListener('change', function () {
+      if (input.checked) option.classList.add('selected'); else option.classList.remove('selected');
+      setter(input.checked);
+      clearFieldError(fieldId);
+      saveDraft();
+    });
+  }
+
+  /* ---------------------------------------------------------------------
+     復元
+     --------------------------------------------------------------------- */
+  function restore() {
+    var saved = loadDraft();
+    if (!saved) return;
+    if (saved.state && typeof saved.state === 'object') {
+      ['route', 'satisfaction', 'intent', 'questions'].forEach(function (k) {
+        if (typeof saved.state[k] === 'string') state[k] = saved.state[k];
+      });
+      ['agent', 'direct', 'other'].forEach(function (group) {
+        if (saved.state[group] && typeof saved.state[group] === 'object') {
+          Object.keys(state[group]).forEach(function (k) {
+            if (saved.state[group][k] !== undefined) state[group][k] = saved.state[group][k];
+          });
+        }
+      });
+      if (typeof saved.state.clientToken === 'string' && saved.state.clientToken) {
+        state.clientToken = saved.state.clientToken;
+      }
+    }
+    if (typeof saved.stepIndex === 'number' && saved.stepIndex >= 0 && saved.stepIndex < STEP_META.length) {
+      stepIndex = saved.stepIndex;
+    }
+    if (saved.submitted && saved.submitted.ok) {
+      lastResult = saved.submitted;
+    }
+
+    // 画面へ反映
+    markSelected('opt-route', state.route);
+    markSelected('opt-satisfaction', state.satisfaction);
+    markSelected('opt-intent', state.intent);
+    markSelected('opt-media', state.direct.media);
+    if (state.direct.wantsContact !== null) markSelected('opt-direct-wish', state.direct.wantsContact ? 'yes' : 'no');
+    if (state.other.wantsContact !== null) markSelected('opt-other-wish', state.other.wantsContact ? 'yes' : 'no');
+
+    $('in-questions').value = state.questions || '';
+    $('count-questions').textContent = String((state.questions || '').length);
+    $('in-agent-company').value = state.agent.company || '';
+    $('in-agent-person').value = state.agent.person || '';
+    $('in-agent-name').value = state.agent.candidateName || '';
+    $('in-media-other').value = state.direct.mediaOther || '';
+    $('in-direct-name').value = state.direct.name || '';
+    $('in-direct-email').value = state.direct.email || '';
+    $('in-direct-phone').value = state.direct.phone || '';
+    $('in-other-source').value = state.other.source || '';
+    $('in-other-name').value = state.other.name || '';
+    $('in-other-email').value = state.other.email || '';
+    $('in-other-phone').value = state.other.phone || '';
+    if (state.direct.consent) { $('in-direct-consent').checked = true; $('opt-direct-consent').classList.add('selected'); }
+    if (state.other.consent) { $('in-other-consent').checked = true; $('opt-other-consent').classList.add('selected'); }
+  }
+
+  /* ---------------------------------------------------------------------
+     初期化
+     --------------------------------------------------------------------- */
+  function init() {
+    $('seminarName').textContent = (BOOT.seminarDate ? BOOT.seminarDate + '開催の' : '') + (BOOT.seminarName || 'WEBセミナー');
+    $('global-footer').innerHTML = (BOOT.contactWindow || '') +
+      (BOOT.privacyPolicyUrl ? '　<a href="' + BOOT.privacyPolicyUrl + '" target="_blank" rel="noopener">個人情報の取扱いについて</a>' : '');
+
+    bindEvents();
+    restore();
+    if (!state.clientToken) state.clientToken = newToken();
+    saveDraft();
+    render();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
