@@ -60,3 +60,9 @@ th.c{text-align:center}
 .btn{min-height:40px}
 nav button{min-height:36px}
 table.l th,table.l td{text-align:left}
+table.grid th,table.grid td{text-align:left;vertical-align:top}
+table.grid input{font:inherit;font-size:14px;padding:3px 5px}
+input.chg{background:var(--wn2)}
+input.bad{outline:2px solid var(--er,#c0392b)}
+.sm{font-size:11px}
+.note.er{color:var(--er,#c0392b)}

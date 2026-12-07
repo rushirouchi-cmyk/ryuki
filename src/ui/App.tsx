@@ -7,14 +7,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IngestStore } from '../ingest/store';
 import type { Channel } from '../metrics/channel';
 import { total } from '../metrics/ad';
+import { makeCostFn, makeRateFn } from '../metrics/margin';
 import { EventLog, syncAll, type Snapshot, type SyncResult } from '../sync/index';
 import type { SheetReader } from '../sync/sources';
 import { mediaRows, monthOptions } from '../views/ads';
+import { DEFAULT_MARGIN_RATES } from '../views/hr';
 import AdsView from './AdsView';
 import { CaViews, CoverView } from './HrViews';
 import ImportView, { type LogLine } from './ImportView';
 import { monthLabel, todayJst } from './parts';
-import { loadSettings, saveSettings, type Settings } from './settings';
+import { fromLog, localStore, type ChangeEntry } from './settings';
 import SettingsView from './SettingsView';
 
 const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['set', '設定']] as const;
@@ -28,7 +30,8 @@ export default function App({ reader }: { reader?: SheetReader | null }) {
   const [tab, setTab] = useState<Tab>('all');
   const [picked, setPicked] = useState('');
   const [log, setLog] = useState<LogLine[]>([]);
-  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [changes, setChanges] = useState<ChangeEntry[]>(() => localStore.load());
+  const settings = useMemo(() => fromLog(changes), [changes]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [sync, setSync] = useState<SyncResult | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -41,13 +44,15 @@ export default function App({ reader }: { reader?: SheetReader | null }) {
     const ds = [...store.indeedDaily.keys(), ...(snapshot?.candidates.map(c => c['初回面談日'] ?? '') ?? [])].filter(Boolean).sort();
     return ds.pop()?.slice(0, 7);
   }, [store, rev, snapshot]);
+  const monthsAsc = useMemo(() => [...months].reverse(), [months]);
   const m = picked && months.includes(picked) ? picked : latest && months.includes(latest) ? latest : months[0];
   const opt = { stdRate: settings.stdRate, offerDenom: settings.offerDenom };
-  const costFn = (ch: Channel, mm: string) =>
+  const adCost = (ch: Channel, mm: string) =>
     ch === 'Indeed' ? total(mediaRows(store, 'indeed', mm)).cost : ch === 'Airワーク' ? total(mediaRows(store, 'air', mm)).cost : 0;
-  const rateFn = (ch: Channel) => settings.marginRates[ch] ?? null;
+  const costFn = makeCostFn(settings.costs, adCost);
+  const rateFn = makeRateFn(settings.rates, DEFAULT_MARGIN_RATES);
 
-  const updateSettings = (s: Settings) => { setSettings(s); saveSettings(s); };
+  const appendSettings = (es: ChangeEntry[]) => { if (es.length) setChanges([...localStore.append(es)]); };
 
   async function runSync() {
     if (!reader) return;
@@ -86,16 +91,16 @@ export default function App({ reader }: { reader?: SheetReader | null }) {
         </label>
       </header>
       <main>
-        <div className="banner">試作版です。データはこのブラウザの中だけで集計し、保存しません（再読み込みで消えます）。ログインと権限は M0 で付きます。</div>
+        <div className="banner">試作版です。取り込んだデータはこのブラウザの中だけで集計し、保存しません（再読み込みで消えます。設定と変更履歴だけはこのブラウザに保存します）。ログインと権限は M0 で付きます。</div>
         {syncErr && <div className="banner er">{syncErr}</div>}
-        {tab === 'all' && <CoverView store={store} snapshot={snapshot} m={m} opt={opt} costFn={costFn} rateFn={rateFn} />}
+        {tab === 'all' && <CoverView store={store} snapshot={snapshot} m={m} opt={opt} costFn={costFn} rateFn={rateFn} settings={settings} />}
         {tab === 'hr' && <CaViews snapshot={snapshot} m={m} opt={opt} today={today} />}
         {tab === 'ad' && <AdsView store={store} m={m} />}
         {tab === 'imp' && (
           <ImportView store={store} m={m} onIngested={() => setRev(r => r + 1)} log={log} setLog={setLog}
             canSync={reader === undefined ? null : !!reader} syncing={syncing} onSync={() => void runSync()} sync={sync} events={events.events} />
         )}
-        {tab === 'set' && <SettingsView s={settings} set={updateSettings} />}
+        {tab === 'set' && <SettingsView s={settings} months={monthsAsc} append={appendSettings} />}
       </main>
     </>
   );

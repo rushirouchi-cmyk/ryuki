@@ -41,9 +41,9 @@
 ### 粗利・設定
 | テーブル | 主な列 | 備考 |
 | --- | --- | --- |
-| `settings` | key, value, changed_by, changed_at | 標準手数料率、内定率の分母など |
-| `margin_rates` | channel, month（NULL＝標準）, rate, changed_by, changed_at | 追記専用。最新の行が有効。M4 |
-| `cost_inputs` | month, channel, amount, changed_by, changed_at | 実費方式の入力。M4 |
+| `settings` | key, value_before, value_after, changed_by, changed_at | 標準手数料率、内定率の分母など。追記専用。最新の行が有効 |
+| `margin_rates` | channel, month（NULL＝標準）, rate（NULL可）, rate_before, changed_by, changed_at | 追記専用。同じ channel・month は最新の行が有効。rate=NULL は、月の行なら「上書きを外す」、標準の行なら「率を使わない（実費方式）」。標準の行がない流入元は既定値。対象はビズリーチ・オープンワーク・リファラル |
+| `cost_inputs` | month, channel, amount（NULL＝取り消し）, amount_before, changed_by, changed_at | 実費方式の入力（円）。追記専用。率がない月だけ使う |
 
 ### 提出・監査
 | テーブル | 主な列 |
@@ -62,4 +62,4 @@
 | candidates / selections | `CleanRow`（`src/sync/validate.ts`）。列名はシートの見出し（日本語）のまま、`_ca` に担当CA |
 | stage_events | `StageEvent`、`EventLog`（`src/sync/events.ts`） |
 | sync_issues | `Issue`（`src/sync/validate.ts`） |
-| settings / margin_rates | `Settings`（`src/ui/settings.ts`、localStorage） |
+| settings / margin_rates / cost_inputs | 3つをまとめた変更履歴 `ChangeEntry[]`（`src/ui/settings.ts`。item＝stdRate / offerDenom / marginRate / costInput、before・after）。localStorage のキー `saiyo-kpi-settings-log-v2`。今の値は `fromLog()` で組み立てる（`Settings`、率は `MarginRateEntry[]`、実費は `CostInputEntry[]`：`src/metrics/margin.ts`）。保存先は `SettingsStore` で差し替え式 |

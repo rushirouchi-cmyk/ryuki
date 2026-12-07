@@ -7,7 +7,9 @@ import type { IngestStore } from '../ingest/store';
 import type { Snapshot } from '../sync/events';
 import { SOURCES } from '../sync/sources';
 import { mediaRows, START_MONTH } from '../views/ads';
-import { caView, coverView } from '../views/hr';
+import { caView, coverView, DEFAULT_MARGIN_RATES } from '../views/hr';
+import { costBasis } from '../metrics/margin';
+import type { Settings } from './settings';
 import { Card, f0, monthLabel, NA, pc, Table, yen } from './parts';
 
 const METRIC_HEAD = ['面談人数', '着座率', '推薦率', '3社以上推薦率', '書類通過率', '内定率', '承諾率', '入社', '売上'];
@@ -20,8 +22,8 @@ function NoData() {
   return <p className="note">人材紹介のデータがまだありません。「取り込み・同期」タブでCA別シートを読み込んでください。</p>;
 }
 
-export function CoverView({ store, snapshot, m, opt, costFn, rateFn }: {
-  store: IngestStore; snapshot: Snapshot | null; m: string; opt: HrOptions; costFn: CostFn; rateFn: RateFn;
+export function CoverView({ store, snapshot, m, opt, costFn, rateFn, settings }: {
+  store: IngestStore; snapshot: Snapshot | null; m: string; opt: HrOptions; costFn: CostFn; rateFn: RateFn; settings: Settings;
 }) {
   const ad = total([...mediaRows(store, 'indeed', m), ...mediaRows(store, 'air', m)]);
   const v = snapshot ? coverView(snapshot, m, opt, costFn, rateFn) : null;
@@ -63,17 +65,18 @@ export function CoverView({ store, snapshot, m, opt, costFn, rateFn }: {
           <div className="wrap">
             <table>
               <thead>
-                <tr><th rowSpan={2}>流入元</th><th colSpan={6} className="c">{monthLabel(m)}</th><th colSpan={6} className="c">累計（{monthLabel(START_MONTH)}〜）</th></tr>
-                <tr>{[0, 1].flatMap(k => ['面談', '入社', '売上', 'コスト', '粗利', '粗利率'].map(x => <th key={k + x}>{x}</th>))}</tr>
+                <tr><th rowSpan={2}>流入元</th><th colSpan={7} className="c">{monthLabel(m)}</th><th colSpan={6} className="c">累計（{monthLabel(START_MONTH)}〜）</th></tr>
+                <tr>{[0, 1].flatMap(k => [...(k ? [] : ['コストの出し方']), '面談', '入社', '売上', 'コスト', '粗利', '粗利率'].map(x => <th key={k + x}>{x}</th>))}</tr>
               </thead>
               <tbody>
-                {v.channels.map(r => <tr key={r.ch}><td>{r.ch}</td>{[...cell(r.cur), ...cell(r.cum)].map((c, i) => <td key={i}>{c}</td>)}</tr>)}
+                {v.channels.map(r => <tr key={r.ch}><td>{r.ch}</td>{[costBasis(r.ch, m, settings.rates, settings.costs, DEFAULT_MARGIN_RATES), ...cell(r.cur), ...cell(r.cum)].map((c, i) => <td key={i}>{c}</td>)}</tr>)}
               </tbody>
             </table>
           </div>
           <p className="note">
             決定は流入元（最初の接点）に紐付け、売上は入社月で計上します。コストは Indeed・Airワークが広告費（取り込んだCSV）、
-            ビズリーチ・オープンワーク・リファラルは設定の粗利率から「売上×(1−粗利率)」で出します。人件費は含みません。
+            ビズリーチ・オープンワーク・リファラルは設定の粗利率（月別の上書き → 標準の順）から「売上×(1−粗利率)」で出し、
+            率がない月は設定の実費を使います。累計は月ごとに出したコストの合計です。人件費・返戻金は未対応です。
             流入元が空の候補者：{v.unsetChannel}人（「未設定」の行）。
           </p>
         </>
