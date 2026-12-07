@@ -1,6 +1,6 @@
 /**
  * 人材紹介ビュー（表紙＝全体、CA別の顧客管理）の表データ。計算式は src/metrics/ を使う。
- * 氏名は持たないので、候補者は候補者IDで表示する。
+ * 氏名は持たないので、候補者は候補者IDで表示する（氏名は顧客管理画面だけ。D-38）。
  */
 import { channelOf, channelRows, type CostFn, type RateFn } from '../metrics/channel';
 import { byOwner, hrMetrics, type HrOptions } from '../metrics/hr';

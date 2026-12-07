@@ -1,16 +1,17 @@
 /**
  * 顧客管理画面からCA別シートへ書き戻す（docs/SPEC.md 9章、DECISIONS.md D-33〜D-36）。
- * - 書く列は許可リスト（CANDIDATE_WRITABLE / SELECTION_WRITABLE）だけ。数式・氏名・現職会社名の列には書かない。
+ * - 書く列は許可リスト（CANDIDATE_WRITABLE / SELECTION_WRITABLE）だけ。数式・現職会社名の列には書かない。
  * - 書く直前に行を読み直し、候補者ID（選考は＋企業名・求人名）で行を特定する。行番号は信じない。
  * - 変える欄の今の値が、画面を開いたときの値と違えば書かない（他で変更された＝衝突）。
  * - 権限は書き込む人の Google の権限に従う（他のCAのファイルには書けない）。
- * - エラーメッセージに入力値（自由記入を含む）は入れない。列名と候補者IDだけ。
+ * - エラーメッセージに入力値（氏名・自由記入を含む）は入れない。列名と候補者IDだけ。
  */
+import { CHANNELS } from '../metrics/channel';
 import { MEETING_RESULTS } from '../metrics/hr';
 import { ymd } from '../ingest/util';
 import { joinColumns } from './read';
 import {
-  CANDIDATE_WRITABLE, FREE_TEXT_RANGES, LAST_FORMULA_ROW, NEW_SELECTION_COLUMNS, SELECTION_WRITABLE,
+  CANDIDATE_WRITABLE, LAST_FORMULA_ROW, NEW_CANDIDATE_COLUMNS, NEW_SELECTION_COLUMNS, PRIVATE_RANGES, SELECTION_WRITABLE,
   type SheetReader, type SheetSource, type SheetWriter,
 } from './sources';
 import { ACTIVITY, CAND_DATES, REQUIRED_BY_STAGE, SEL_DATES, selectionKey, STAGES } from './validate';
@@ -21,10 +22,11 @@ export const REASONS = ['年収条件', '勤務地・転勤', '他社内定', '�
 export const FREE_TEXT = ['次回アクション', 'メモ', '次の一手'] as const;
 const NUMERIC = ['面接回数', '提示年収(万円)'];
 const OPTIONS: Record<string, readonly string[]> = {
-  '活動状況': ACTIVITY, '面談結果': MEETING_RESULTS, 'ステージ': STAGES, '辞退・不採用の理由': REASONS,
+  '活動状況': ACTIVITY, '面談結果': MEETING_RESULTS, '流入元': CHANNELS, 'ステージ': STAGES, '辞退・不採用の理由': REASONS,
 };
 const DATES = new Set([...CAND_DATES, ...SEL_DATES]);
 const TEXT_MAX = 1000;
+const NAME_MAX = 50;
 
 export class WriteError extends Error {}
 
@@ -43,12 +45,15 @@ export function checkFields(kind: 'candidate' | 'selection', f: Fields): Check {
     else if (DATES.has(k) && !ymd(v)) errors[k] = '日付として読めません';
     else if (NUMERIC.includes(k) && !/^\d+(\.\d+)?$/.test(v.normalize('NFKC'))) errors[k] = '数字で入力してください';
     else if (k === '手数料率(空欄は標準)' && !/^\d+(\.\d+)?%?$/.test(v.normalize('NFKC'))) errors[k] = '35% または 0.35 の形で入力してください';
+    else if (k === '氏名' && v.length > NAME_MAX) errors[k] = `${NAME_MAX}文字以内にしてください`;
     else if (v.length > TEXT_MAX) errors[k] = `${TEXT_MAX}文字以内にしてください`;
   }
   const warnings: string[] = [];
   if (kind === 'selection' && f['ステージ']) {
     for (const c of REQUIRED_BY_STAGE[f['ステージ']] ?? []) if (!(f[c] ?? '').trim()) warnings.push(`ステージ「${f['ステージ']}」なら${c}が必要です`);
   }
+  if (kind === 'candidate' && '氏名' in f && !(f['氏名'] ?? '').trim()) errors['氏名'] = '氏名は空にできません';
+  if (kind === 'candidate' && '流入元' in f && !f['流入元']) warnings.push('流入元が空です（集計では「未設定」になります）');
   if (kind === 'candidate' && f['面談結果'] && !f['面談日程確定日']) warnings.push('面談結果があるのに面談日程確定日が空です');
   if (kind === 'candidate' && f['活動状況'] === '活動中' && !f['次回接点日']) warnings.push('活動中なら次回接点日を入れてください');
   return { errors, warnings };
@@ -142,16 +147,49 @@ export async function addSelection(
 }
 
 /**
- * 自由記入の列を読む（顧客管理画面の表示用）。戻り値は同期のスナップショット・出来事・集計に入れない。
- * 候補者：候補者ID → {次回アクション, メモ}、選考：selectionKey → {次の一手}
+ * 候補者を1人足す。候補者IDだけが振ってある空き行があればそこを使い、なければIDの列が空の最初の行に次のIDを振る。
+ * 同じ氏名の候補者がいれば、sameNameOk が true のときだけ書く（同じ人を二重に登録しないため）。
  */
-export async function readFreeText(read: SheetReader, src: SheetSource) {
+export async function addCandidate(
+  read: SheetReader, write: SheetWriter, src: SheetSource,
+  f: Record<(typeof NEW_CANDIDATE_COLUMNS)[number], string>, o: { sameNameOk?: boolean } = {},
+): Promise<EditResult & { id: string; sameName?: string[] }> {
+  const { errors } = checkFields('candidate', f);
+  if (Object.keys(errors).length) throw new WriteError(`入力を直してください（${Object.keys(errors).join('・')}）`);
+  const [ab, ce, kl] = await Promise.all(['候補者!A1:B', '候補者!C1:E', '候補者!K1:L'].map(r => read(src.spreadsheetId, r)));
+  const t = joinColumns([ab, ce, kl]).map(r => r.map(v => String(v ?? '').trim()));
+  const name = f['氏名'].trim().normalize('NFKC').replace(/\s+/g, '');
+  const same = t.filter((r, i) => i > 0 && r[0] && r[1].normalize('NFKC').replace(/\s+/g, '') === name).map(r => r[0]);
+  if (same.length && !o.sameNameOk) return { row: 0, written: [], id: '', sameName: same };
+  // ID だけの空き行（氏名〜次回接点日がすべて空）
+  let row = t.findIndex((r, i) => i > 0 && r[0] && r.slice(1).every(v => !v)) + 1;
+  let id = row > 0 ? t[row - 1][0] : '';
+  let newId = false;
+  if (row <= 0) {
+    row = t.findIndex((r, i) => i > 0 && r.every(v => !v)) + 1;
+    if (row <= 0) row = Math.max(2, t.length + 1);
+    const nums = t.slice(1).map(r => Number(r[0])).filter(n => Number.isInteger(n) && n >= src.idFrom && n < src.idFrom + 1000);
+    id = String(nums.length ? Math.max(...nums) + 1 : src.idFrom);
+    newId = true;
+  }
+  if (row > LAST_FORMULA_ROW) throw new WriteError('候補者シートの数式が入っている行（500行目まで）を使い切っています。使い方シートの手順で行を足してください');
+  await write(src.spreadsheetId, `候補者!B${row}:E${row}`, [[toSheetValue('氏名', f['氏名']), src.ca, toSheetValue('流入元', f['流入元']), toSheetValue('初回面談日', f['初回面談日'])]]);
+  await write(src.spreadsheetId, `候補者!K${row}:L${row}`, [[toSheetValue('活動状況', f['活動状況']), toSheetValue('次回接点日', f['次回接点日'])]]);
+  if (newId) await write(src.spreadsheetId, `候補者!A${row}`, [[id]]);
+  return { row, written: [...(newId ? ['候補者ID'] : []), '担当者', ...NEW_CANDIDATE_COLUMNS], id };
+}
+
+/**
+ * 氏名と自由記入の列を読む（顧客管理画面の表示用）。戻り値は同期のスナップショット・出来事・集計・外部提出に入れない。
+ * 候補者：候補者ID → {氏名, 次回アクション, メモ}、選考：selectionKey → {次の一手}
+ */
+export async function readPrivate(read: SheetReader, src: SheetSource) {
   const get = (rs: string[]) => Promise.all(rs.map(r => read(src.spreadsheetId, r)));
-  const [c, s] = await Promise.all([get(FREE_TEXT_RANGES.candidate), get(FREE_TEXT_RANGES.selection)]);
+  const [c, s] = await Promise.all([get(PRIVATE_RANGES.candidate), get(PRIVATE_RANGES.selection)]);
   const cand = new Map<string, Fields>();
   for (const r of joinColumns(c).slice(1)) {
     const id = String(r[0] ?? '').trim();
-    if (id) cand.set(id, { '次回アクション': String(r[1] ?? ''), 'メモ': String(r[2] ?? '') });
+    if (id) cand.set(id, { '氏名': String(r[1] ?? ''), '次回アクション': String(r[2] ?? ''), 'メモ': String(r[3] ?? '') });
   }
   const sel = new Map<string, Fields>();
   for (const r of joinColumns(s).slice(1)) {
@@ -160,4 +198,4 @@ export async function readFreeText(read: SheetReader, src: SheetSource) {
   }
   return { cand, sel };
 }
-export type FreeText = Awaited<ReturnType<typeof readFreeText>>;
+export type PrivateText = Awaited<ReturnType<typeof readPrivate>>;

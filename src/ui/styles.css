@@ -100,3 +100,5 @@ dl.meta div{display:flex;gap:8px}dl.meta dt{color:var(--mut);min-width:8em}dl.me
 .note.wn{color:var(--wn)}
 .btn.add{margin-top:4px}
 ul.alerts{margin:8px 0;padding-left:18px;color:var(--er);font-size:13px}
+.crm-top .sp{flex:1}.crm-top .newcand{flex-basis:100%;background:var(--sf);border:1px solid var(--ac);border-radius:10px;padding:8px 14px}
+.crm-head .nm{font-weight:600}

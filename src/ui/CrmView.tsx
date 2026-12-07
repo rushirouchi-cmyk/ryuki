@@ -1,7 +1,7 @@
 /**
  * 顧客管理（人材紹介）：ステージ別タブで候補者カードを並べ、開いたカードで進捗を更新してCA別シートに書き戻す。
  * 表示と入力だけ。書き込みの手順・確認は src/sync/write.ts、タブの振り分けは src/views/crm.ts。
- * 自由記入（次回アクション・メモ・次の一手）はこの画面だけで読む。同期・集計・外部提出には入れない。
+ * 氏名と自由記入（次回アクション・メモ・次の一手）はこの画面だけで読む。同期・集計・外部提出には入れない（D-33・D-38）。
  */
 import { useEffect, useMemo, useState } from 'react';
 import { CHANNELS } from '../metrics/channel';
@@ -9,7 +9,7 @@ import { MEETING_RESULTS } from '../metrics/hr';
 import type { Snapshot } from '../sync/events';
 import { CANDIDATE_WRITABLE, SELECTION_WRITABLE, SOURCES, type SheetReader, type SheetSource, type SheetWriter } from '../sync/sources';
 import { ACTIVITY, selectionKey, STAGES, type CleanRow } from '../sync/validate';
-import { addSelection, applyEdit, changedColumns, checkFields, readFreeText, REASONS, WriteError, type Fields, type FreeText } from '../sync/write';
+import { addCandidate, addSelection, applyEdit, changedColumns, checkFields, readPrivate, REASONS, WriteError, type Fields, type PrivateText } from '../sync/write';
 import { CRM_TABS, crmCards, inTab, type CrmCard, type CrmTab } from '../views/crm';
 import { Tag } from './parts';
 
@@ -20,7 +20,7 @@ const DATE_OF_STAGE: Record<string, string> = {
 const CAND_FIELDS = Object.keys(CANDIDATE_WRITABLE);
 const SEL_FIELDS = Object.keys(SELECTION_WRITABLE);
 const SEL_DATE_FIELDS = ['提案日', '推薦日', '初回面接日', '次回面接日', '内定日', '承諾日', '入社予定日', '入社日'];
-const SENSITIVE_NOTE = '健康・家族・信条などのセンシティブな内容や、他の候補者の情報は書かないでください。自由記入は集計・外部提出には使いません。';
+const SENSITIVE_NOTE = '健康・家族・信条などのセンシティブな内容や、他の候補者の情報は書かないでください。氏名と自由記入はこの画面とシートだけで使い、集計・外部提出には使いません。';
 
 type Ctx = { src: SheetSource; reader: SheetReader; writer: SheetWriter | null; refresh: () => Promise<void>; today: string };
 
@@ -53,7 +53,7 @@ function SaveBar({ n, busy, ro, onSave, onReset, msg, warn }: { n: number; busy:
 }
 
 function CandidateEditor({ card, free, ctx }: { card: CrmCard; free: Fields | undefined; ctx: Ctx }) {
-  const base = useMemo(() => ({ ...pick(card.candidate, CAND_FIELDS), '次回アクション': free?.['次回アクション'] ?? '', 'メモ': free?.['メモ'] ?? '' }), [card, free]);
+  const base = useMemo(() => ({ ...pick(card.candidate, CAND_FIELDS), '氏名': free?.['氏名'] ?? '', '次回アクション': free?.['次回アクション'] ?? '', 'メモ': free?.['メモ'] ?? '' }), [card, free]);
   const [d, setD] = useDraft(base);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -70,6 +70,8 @@ function CandidateEditor({ card, free, ctx }: { card: CrmCard; free: Fields | un
     <section className="ed">
       <h4>候補者</h4>
       <div className="grid">
+        <Field label="氏名"><input value={d['氏名']} onChange={set('氏名')} disabled={!free} placeholder={free ? '' : '読み込み中…'} aria-invalid={!!chk.errors['氏名']} autoComplete="off" /></Field>
+        <Field label="流入元"><select value={d['流入元']} onChange={set('流入元')}><option value="">（空）</option>{CHANNELS.map(x => <option key={x}>{x}</option>)}</select></Field>
         <Field label="活動状況"><select value={d['活動状況']} onChange={set('活動状況')}><option value="">（空）</option>{ACTIVITY.map(x => <option key={x}>{x}</option>)}</select></Field>
         <Field label="次回接点日">{date('次回接点日')}</Field>
         <Field label="初回面談日">{date('初回面談日')}</Field>
@@ -167,12 +169,57 @@ function NewSelection({ id, ctx }: { id: string; ctx: Ctx }) {
   );
 }
 
-function Card({ card, free, ctx, open, toggle }: { card: CrmCard; free: FreeText | null; ctx: Ctx; open: boolean; toggle: () => void }) {
+function NewCandidate({ ctx, onAdded }: { ctx: Ctx; onAdded: (id: string) => void }) {
+  const empty = { '氏名': '', '流入元': '', '初回面談日': ctx.today, '活動状況': '活動中', '次回接点日': '' };
+  const [f, setF] = useState(empty);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [same, setSame] = useState<string[]>([]);
+  if (!open) return <button className="btn" disabled={!ctx.writer} onClick={() => setOpen(true)}>＋ 候補者を追加</button>;
+  const chk = checkFields('candidate', f);
+  const set = (k: keyof typeof empty) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setSame([]); };
+  const save = async (sameNameOk = false) => {
+    setBusy(true); setMsg('');
+    try {
+      const r = await addCandidate(ctx.reader, ctx.writer!, ctx.src, f, { sameNameOk });
+      if (r.sameName) { setSame(r.sameName); return; }
+      setF(empty); setSame([]); setOpen(false);
+      await ctx.refresh();
+      onAdded(r.id);
+    } catch (e) { setMsg(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <section className="ed newcand">
+      <h4>候補者を追加（{ctx.src.ca}さんのシート）</h4>
+      <div className="grid">
+        <Field label="氏名"><input value={f['氏名']} onChange={set('氏名')} autoComplete="off" aria-invalid={!!chk.errors['氏名'] && f['氏名'] !== ''} /></Field>
+        <Field label="流入元"><select value={f['流入元']} onChange={set('流入元')}><option value="">（選ぶ）</option>{CHANNELS.map(x => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="初回面談日"><input type="date" value={f['初回面談日']} onChange={set('初回面談日')} /></Field>
+        <Field label="活動状況"><select value={f['活動状況']} onChange={set('活動状況')}>{ACTIVITY.map(x => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="次回接点日"><input type="date" value={f['次回接点日']} onChange={set('次回接点日')} /></Field>
+      </div>
+      {same.length > 0 && <p className="note wn">同じ氏名の候補者がいます（候補者ID {same.join('・')}）。同じ人なら追加せずにそのカードを開いてください。</p>}
+      {f['氏名'].trim() && chk.warnings.length > 0 && <p className="note wn">{chk.warnings.join('／')}</p>}
+      <div className="savebar">
+        {same.length > 0
+          ? <button className="btn" disabled={busy} onClick={() => void save(true)}>別の人として追加</button>
+          : <button className="btn" disabled={busy || !f['氏名'].trim() || Object.keys(chk.errors).length > 0} onClick={() => void save()}>{busy ? '書き込み中…' : 'シートに追加'}</button>}
+        <button className="btn g" disabled={busy} onClick={() => { setOpen(false); setMsg(''); setSame([]); setF(empty); }}>やめる</button>
+        {msg && <span className="er">{msg}</span>}
+      </div>
+      <p className="note">候補者IDは、シートに振ってある空きのIDを使います（なければ次の番号）。担当者は{ctx.src.ca}さんになります。</p>
+    </section>
+  );
+}
+
+function Card({ card, free, ctx, open, toggle }: { card: CrmCard; free: PrivateText | null; ctx: Ctx; open: boolean; toggle: () => void }) {
   const c = card.candidate;
   return (
     <article className={'crm-card' + (open ? ' open' : '')}>
       <button className="crm-head" onClick={toggle} aria-expanded={open}>
         <b>{card.id}</b>
+        <b className="nm">{free?.cand.get(card.id)?.['氏名'] || ''}</b>
         <span>{card.channel}</span>
         {c['重点職種（確定）'] && <span className="mut">{c['重点職種（確定）']}</span>}
         <span className="sp" />
@@ -202,7 +249,7 @@ export default function CrmView({ snapshot, reader, writer, today, refresh }: {
   const [tab, setTab] = useState<CrmTab>('要対応');
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState('');
-  const [free, setFree] = useState<FreeText | null>(null);
+  const [free, setFree] = useState<PrivateText | null>(null);
   const [freeErr, setFreeErr] = useState('');
   const [rev, setRev] = useState(0);
   const src = SOURCES.find(s => s.ca === ca)!;
@@ -212,7 +259,7 @@ export default function CrmView({ snapshot, reader, writer, today, refresh }: {
     if (!reader) return;
     let live = true;
     setFree(null); setFreeErr('');
-    readFreeText(reader, src).then(f => live && setFree(f)).catch(() => live && setFreeErr('自由記入の欄を読めませんでした（このファイルの閲覧権限を確認してください）'));
+    readPrivate(reader, src).then(f => live && setFree(f)).catch(() => live && setFreeErr('自由記入の欄を読めませんでした（このファイルの閲覧権限を確認してください）'));
     return () => { live = false; };
   }, [reader, ca, rev]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -220,14 +267,17 @@ export default function CrmView({ snapshot, reader, writer, today, refresh }: {
   if (!snapshot || !reader) return <p className="note">人材紹介のデータがまだありません。「取り込み・同期」タブでCA別シートを読み込んでください（シートを読めるコネクタが必要です）。</p>;
 
   const ctx: Ctx = { src, reader, writer, today, refresh: async () => { await refresh(); setRev(r => r + 1); } };
-  const shown = inTab(cards, tab).filter(c => !q || c.id.includes(q.trim()));
+  const qq = q.trim().normalize('NFKC').replace(/\s+/g, '');
+  const shown = (qq ? cards : inTab(cards, tab)).filter(c => !qq || c.id.includes(qq) || (free?.cand.get(c.id)?.['氏名'] ?? '').normalize('NFKC').replace(/\s+/g, '').includes(qq));
   return (
     <>
       <div className="crm-top">
         <label className="mut">担当CA{' '}
           <select value={ca} onChange={e => { setCa(e.target.value); setOpenId(''); }}>{SOURCES.map(s => <option key={s.ca}>{s.ca}</option>)}</select>
         </label>
-        <input type="search" placeholder="候補者IDで探す" value={q} onChange={e => setQ(e.target.value)} />
+        <input type="search" placeholder="氏名・候補者IDで探す" value={q} onChange={e => setQ(e.target.value)} />
+        <span className="sp" />
+        <NewCandidate key={ca} ctx={ctx} onAdded={id => { setTab('面談前後'); setQ(''); setOpenId(id); }} />
       </div>
       {!writer && <div className="banner">このページではシートに書き込めません（Google Sheets コネクタの書き込みが許可されていません）。表示だけできます。</div>}
       {freeErr && <div className="banner er">{freeErr}</div>}
@@ -236,12 +286,13 @@ export default function CrmView({ snapshot, reader, writer, today, refresh }: {
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}<span className="cnt">{inTab(cards, t).length}</span></button>
         ))}
       </nav>
-      {shown.length === 0 ? <p className="note">このタブの候補者はいません。</p> : shown.map(card => (
+      {qq && <p className="note">すべてのタブから「{q.trim()}」を探しています（{shown.length}人）。</p>}
+      {shown.length === 0 ? <p className="note">{qq ? '見つかりません。' : 'このタブの候補者はいません。'}</p> : shown.map(card => (
         <Card key={card.id} card={card} free={free} ctx={ctx} open={openId === card.id} toggle={() => setOpenId(openId === card.id ? '' : card.id)} />
       ))}
       <p className="note">
         保存すると {ca} さんの「転職者管理シート_{ca}」の該当セルだけを書き換え、すぐに読み込み直します。書き込みはあなたの Google アカウントの権限で行うため、自分のファイル以外には書けません。
-        書く直前にシートを読み直し、他の場所で同じ欄が変わっていたら書きません。候補者の追加と氏名の入力はシートで行ってください。流入元の5択：{CHANNELS.join('・')}。
+        書く直前にシートを読み直し、他の場所で同じ欄が変わっていたら書きません。流入元の5択：{CHANNELS.join('・')}。
       </p>
     </>
   );

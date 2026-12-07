@@ -3,7 +3,7 @@
 正本は Postgres（Supabase）。M0 で作る。**今はDBがなく、同じ形のデータをブラウザのメモリに持っている**（3章）。テーブルを足す・変えるときはこのファイルを直す。DESIGN.md 5章はこのファイルの要約。
 
 ## 1. 方針
-- 候補者のメモ・連絡先・現職会社名・自由記入（次回アクション・次の一手）は持たない。氏名も持たない（DECISIONS.md D-07。後内さんに最終確認中）。
+- 候補者のメモ・連絡先・現職会社名・自由記入（次回アクション・次の一手）は持たない。氏名も分析用には持たない（D-07）。氏名は顧客管理画面だけが扱う（D-38）。
 - 権限は行レベルセキュリティ（RLS）で守る。ca ロールは `ca_id = 自分` の行だけ、ads ロールは広告の集計テーブルだけ、admin は全部。
 - 取り込みは冪等。生ファイルは Storage に保存し、`ingest_files.hash` で重複を防ぐ。
 - 出来事（stage_events）・設定の変更履歴・操作履歴は追記専用（UPDATE/DELETE しない）。
@@ -65,4 +65,4 @@
 | sync_issues | `Issue`（`src/sync/validate.ts`） |
 | settings / margin_rates / cost_inputs | 3つをまとめた変更履歴 `ChangeEntry[]`（`src/ui/settings.ts`。item＝stdRate / offerDenom / marginRate / costInput、before・after）。localStorage のキー `saiyo-kpi-settings-log-v2`。今の値は `fromLog()` で組み立てる（`Settings`、率は `MarginRateEntry[]`、実費は `CostInputEntry[]`：`src/metrics/margin.ts`）。保存先は `SettingsStore` で差し替え式 |
 | report_snapshots / export_log | `ReportSnapshot` / `ExportRecord`（`src/report/snapshot.ts`、localStorage。保存先は `ReportStore` で差し替え式） |
-| （自由記入） | 持たない。顧客管理画面だけが `readFreeText`（`src/sync/write.ts`）でシートから読み、メモリに置く。DBに入れるかは M0 で決める（入れるなら分析用テーブルとは分け、閲覧権限を担当CAと管理者に限る） |
+| （氏名・自由記入） | 持たない。顧客管理画面だけが `readPrivate`（`src/sync/write.ts`）でシートから読み、メモリに置く。M0 でDBに入れるなら分析用テーブルとは別のテーブル（例 `candidate_private`：candidate_id, name, next_action, memo）にし、閲覧権限を担当CAと管理者に限る（行レベルセキュリティ） |

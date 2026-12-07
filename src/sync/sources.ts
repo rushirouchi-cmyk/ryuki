@@ -1,6 +1,6 @@
 /**
  * 同期元（CA別の転職者管理シート）と、読み込む列。
- * 読み込みの時点で許可リストの列だけを取りにいく（氏名・現職会社名・メモ・自由記入の列は読まない）。
+ * 読み込みの時点で許可リストの列だけを取りにいく（氏名・現職会社名・メモ・自由記入の列は読まない。氏名と自由記入は顧客管理画面だけが PRIVATE_RANGES で別に読む）。
  * 列の位置は docs/SHEET_SCHEMA.md の「CA別ファイル」と同じ。
  */
 export interface SheetSource {
@@ -29,11 +29,11 @@ export type SheetReader = (spreadsheetId: string, range: string) => Promise<stri
 export type SheetWriter = (spreadsheetId: string, range: string, values: string[][]) => Promise<void>;
 
 /**
- * 顧客管理画面から書き込んでよい列（列記号）。数式の列（候補者 O〜V・AE、選考 B・C・U〜）や氏名・現職会社名には書かない。
- * 次回アクション・メモ・次の一手は自由記入。顧客管理画面で表示・編集するだけで、同期・集計・外部提出には入れない（DECISIONS.md D-33）。
+ * 顧客管理画面から書き込んでよい列（列記号）。数式の列（候補者 O〜V・AE、選考 B・C・U〜）と現職会社名には書かない。
+ * 氏名・次回アクション・メモ・次の一手は顧客管理画面で表示・編集するだけで、同期・集計・外部提出には入れない（DECISIONS.md D-33・D-38）。
  */
 export const CANDIDATE_WRITABLE: Record<string, string> = {
-  '初回面談日': 'E', '活動状況': 'K', '次回接点日': 'L', '次回アクション': 'M', 'メモ': 'N',
+  '氏名': 'B', '流入元': 'D', '初回面談日': 'E', '活動状況': 'K', '次回接点日': 'L', '次回アクション': 'M', 'メモ': 'N',
   '面談日程確定日': 'W', '面談予定日': 'X', '面談結果': 'Y',
 };
 export const SELECTION_WRITABLE: Record<string, string> = {
@@ -46,5 +46,11 @@ export const NEW_SELECTION_COLUMNS = ['企業名', '求人名', 'ステージ', 
 /** 数式が入っている最終行（CA別シートは500行目まで。STATUS.md 課題8） */
 export const LAST_FORMULA_ROW = 501;
 
-/** 自由記入の列。顧客管理画面だけが読む（同期の CANDIDATE_RANGES / SELECTION_RANGES には入れない） */
-export const FREE_TEXT_RANGES = { candidate: ['候補者!A1:A', '候補者!M1:N'], selection: ['選考!A1:A', '選考!D1:E', '選考!S1:S'] };
+/** 新しい候補者の行で書く列（B〜E と K〜L。A の候補者IDは空き行に振ってあればそれを使う） */
+export const NEW_CANDIDATE_COLUMNS = ['氏名', '流入元', '初回面談日', '活動状況', '次回接点日'] as const;
+
+/**
+ * 顧客管理画面だけが読む列：氏名と自由記入（候補者 B・M・N、選考 S）。
+ * 同期の CANDIDATE_RANGES / SELECTION_RANGES には入れない（同期・出来事・集計・外部提出に入らない）。
+ */
+export const PRIVATE_RANGES = { candidate: ['候補者!A1:B', '候補者!M1:N'], selection: ['選考!A1:A', '選考!D1:E', '選考!S1:S'] };
