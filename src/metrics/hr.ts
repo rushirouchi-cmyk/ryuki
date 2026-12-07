@@ -2,8 +2,8 @@
  * 人材紹介の指標。定義の正本はこのファイル（docs/DESIGN.md 4章と揃える）。
  * 入力は管理シート由来の行（候補者・選考）。列名は docs/SHEET_SCHEMA.md。
  */
-import { num, ymd, type Row } from '../ingest/util.js';
-import { div } from './ad.js';
+import { num, ymd, type Row } from '../ingest/util';
+import { div } from './ad';
 
 export type OfferDenom = 'interview' | 'rec';
 export interface HrOptions {

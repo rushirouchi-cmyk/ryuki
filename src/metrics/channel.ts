@@ -2,8 +2,8 @@
  * 流入元別の決定・売上・粗利（docs/DESIGN.md 論点1・論点7、4章）。
  * 流入元は first_touch に紐付ける。紐付けできない候補者は「未設定」として件数を出す。
  */
-import { monthList, type Row } from '../ingest/util.js';
-import { hrMetrics, type HrOptions } from './hr.js';
+import { monthList, type Row } from '../ingest/util';
+import { hrMetrics, type HrOptions } from './hr';
 
 export const CHANNELS = ['Indeed', 'Airワーク', 'ビズリーチ', 'オープンワーク', 'リファラル'] as const;
 export type Channel = (typeof CHANNELS)[number] | 'その他' | '未設定';

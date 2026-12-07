@@ -1,6 +1,6 @@
 /** CSVの行 → レコード（旧版 prototype/core.js から移植） */
-import { hash, norm, num, ymd, type Period, type Row } from './util.js';
-import type { Dist, Media } from './detect.js';
+import { hash, norm, num, ymd, type Period, type Row } from './util';
+import type { Dist, Media } from './detect';
 
 /** 広告の数値（表示・クリック・応募開始・応募・費用） */
 export interface AdTotals { imp: number; clk: number; st: number; app: number; cost: number }

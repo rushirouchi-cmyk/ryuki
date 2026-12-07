@@ -1,5 +1,5 @@
 /** 求人広告の指標（定義は docs/DESIGN.md 4章と揃える） */
-import type { AdTotals } from '../ingest/parsers.js';
+import type { AdTotals } from '../ingest/parsers';
 
 export const div = (a: number, b: number): number | null => (b ? a / b : null);
 export const zero = (): AdTotals => ({ imp: 0, clk: 0, st: 0, app: 0, cost: 0 });

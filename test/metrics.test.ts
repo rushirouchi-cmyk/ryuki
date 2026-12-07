@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byOwner, channelOf, channelRows, feeRate, hrMetrics, OWNER_OTHER, rates } from '../src/metrics/index.js';
+import { byOwner, channelOf, channelRows, feeRate, hrMetrics, OWNER_OTHER, rates } from '../src/metrics/index';
 
 // 架空のデータ
 const C = [

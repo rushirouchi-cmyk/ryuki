@@ -3,7 +3,7 @@
  * 取り込む列は許可リスト方式（docs/DESIGN.md 論点4）。メモ・現職会社名・氏名・連絡先は入れない。
  * 列名は docs/SHEET_SCHEMA.md に合わせる。列を足すときはここに追加する。
  */
-import type { Row } from './util.js';
+import type { Row } from './util';
 
 export const CANDIDATE_COLUMNS = [
   '候補者ID', '担当者', '流入元', '初回面談日', '現年収(万円)', '希望年収(万円)',

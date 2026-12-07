@@ -1,0 +1,54 @@
+:root{--bg:#f6f5f1;--sf:#fff;--ink:#1c2321;--mut:#68716d;--ln:#e2e0d8;--ac:#0f6b5c;--ac2:#e8f2ef;--wn:#b45309;--wn2:#fdf1e0;--er:#b3261e;--er2:#fcebea;--ok:#1b7a3d;--ok2:#e6f4ea}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--sf:#1c211f;--ink:#e8ece9;--mut:#9aa5a0;--ln:#2d3430;--ac:#4cc2ac;--ac2:#18332d;--wn:#f0b25e;--wn2:#35290f;--er:#f2918a;--er2:#3a1b19;--ok:#6fd08c;--ok2:#15301d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--ln);background:var(--sf);position:sticky;top:0;z-index:5}
+h1{font-size:16px;margin:0 12px 0 0;letter-spacing:.02em}
+nav{display:flex;gap:2px;flex-wrap:wrap}
+nav button{border:0;background:none;color:var(--mut);padding:7px 14px;border-radius:6px;font:inherit;cursor:pointer}
+nav button[aria-selected=true]{background:var(--ac2);color:var(--ac);font-weight:600}
+.sp{flex:1}
+select,input[type=number],input[type=text]{font:inherit;background:var(--sf);color:var(--ink);border:1px solid var(--ln);border-radius:6px;padding:5px 8px}
+main{max-width:1180px;margin:0 auto;padding:20px}
+h2{font-size:15px;margin:26px 0 10px}
+h2:first-child{margin-top:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:10px;padding:12px 14px}
+.card .l{font-size:12px;color:var(--mut)}
+.card .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;margin-top:2px}
+.card .s{font-size:11.5px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;background:var(--sf);border:1px solid var(--ln);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--ln);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--mut);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+.wrap{overflow-x:auto;border-radius:10px}
+.note{font-size:12px;color:var(--mut);margin:6px 0}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--ac2);color:var(--ac)}
+.tag.wn{background:var(--wn2);color:var(--wn)}.tag.er{background:var(--er2);color:var(--er)}.tag.ok{background:var(--ok2);color:var(--ok)}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border:1px solid var(--ln);border-radius:8px;background:var(--sf);margin-bottom:6px}
+.drop{border:2px dashed var(--ln);border-radius:12px;padding:28px;text-align:center;background:var(--sf);color:var(--mut)}
+.drop.on{border-color:var(--ac);background:var(--ac2)}
+.btn{border:1px solid var(--ac);background:var(--ac);color:#fff;padding:7px 16px;border-radius:7px;font:inherit;cursor:pointer}
+.btn.g{background:none;color:var(--ac)}
+.btn:disabled{opacity:.5;cursor:default}
+.banner{padding:9px 14px;border-radius:8px;background:var(--wn2);color:var(--wn);margin-bottom:14px;font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:var(--sf);color:var(--mut);padding:5px 12px;font:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ac);color:#fff}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.mut{color:var(--mut)}.na{color:var(--mut);font-size:12px}
+/* 以下はM2で追加 */
+:root[data-theme=light]{--bg:#f6f5f1;--sf:#fff;--ink:#1c2321;--mut:#68716d;--ln:#e2e0d8;--ac:#0f6b5c;--ac2:#e8f2ef;--wn:#b45309;--wn2:#fdf1e0;--er:#b3261e;--er2:#fcebea;--ok:#1b7a3d;--ok2:#e6f4ea}
+:root[data-theme=dark]{--bg:#141816;--sf:#1c211f;--ink:#e8ece9;--mut:#9aa5a0;--ln:#2d3430;--ac:#4cc2ac;--ac2:#18332d;--wn:#f0b25e;--wn2:#35290f;--er:#f2918a;--er2:#3a1b19;--ok:#6fd08c;--ok2:#15301d}
+.crumb{color:var(--mut)}
+.drop{display:block;cursor:pointer}
+.drop:focus-within{outline:2px solid var(--ac)}
+input[type=date]{font:inherit;font-size:16px;background:var(--sf);color:var(--ink);border:1px solid var(--ln);border-radius:6px;padding:5px 8px}
+select{font-size:16px}
+tr.tot td{font-weight:650}
+.job{white-space:normal;display:inline-block;min-width:240px}
+.fn{white-space:normal;word-break:break-all}
+.row{margin-top:10px}
+.seg button{min-height:40px}
+@media(max-width:600px){main{padding:14px}header{padding:10px 14px}}

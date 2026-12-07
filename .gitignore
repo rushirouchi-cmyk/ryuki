@@ -18,3 +18,7 @@ data/*.db-journal
 .vscode/
 
 node_modules/
+preview-dist/
+.next/
+next-env.d.ts
+*.tsbuildinfo

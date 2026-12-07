@@ -7,8 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { IngestStore } from '../src/ingest/store.js';
-import { total } from '../src/metrics/ad.js';
+import { IngestStore } from '../src/ingest/store';
+import { total } from '../src/metrics/ad';
 
 const DIR = process.env.KPI_FIXTURE_DIR;
 

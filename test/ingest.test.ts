@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { detect } from '../src/ingest/detect.js';
-import { indeedApplicants, indeedDaily, indeedJobs, matchApplicants } from '../src/ingest/parsers.js';
-import { IngestStore } from '../src/ingest/store.js';
-import { CANDIDATE_COLUMNS, table } from '../src/ingest/sheet.js';
-import { num, rangeFromName, weekStart, ymd } from '../src/ingest/util.js';
-import { total } from '../src/metrics/ad.js';
+import { detect } from '../src/ingest/detect';
+import { indeedApplicants, indeedDaily, indeedJobs, matchApplicants } from '../src/ingest/parsers';
+import { IngestStore } from '../src/ingest/store';
+import { CANDIDATE_COLUMNS, table } from '../src/ingest/sheet';
+import { num, rangeFromName, weekStart, ymd } from '../src/ingest/util';
+import { total } from '../src/metrics/ad';
 
 // テストデータはすべて架空の値
 const DAILY = '﻿日付,表示回数,クリック数,応募開始数,応募数,費用\n2026/11/01,100,10,3,1,"1,000"\n2026/11/02,200,20,4,2,2000\n';

@@ -5,13 +5,13 @@
  * - Indeed日次は「日付」ごとに各項目の大きい方を採る（日次レポートと費用レポートの両方に同じ日が出るため。旧版 test.js と同じ扱い）。
  * DB（ingest_files ほか）に載せ替える時もこの規則を保つ。生ファイルの保存は Storage 側で行う（ここでは持たない）。
  */
-import { createHash } from 'node:crypto';
-import { detect, type FileKind } from './detect.js';
+import { detect, type FileKind } from './detect';
 import {
   airAds, airApplicants, airJobs, indeedApplicants, indeedDaily, indeedJobs,
   type AdDaily, type AdJob, type AirAd, type AirApplicant, type IndeedApplicant,
-} from './parsers.js';
-import { parseCSV, rangeFromName, type Period } from './util.js';
+} from './parsers';
+import { sha256 } from './sha256';
+import { parseCSV, rangeFromName, type Period } from './util';
 
 export interface IngestFile { hash: string; name: string; kind: FileKind; period: Period | null; rowCount: number }
 export type IngestResult =
@@ -19,7 +19,7 @@ export type IngestResult =
   | { status: 'duplicate'; file: IngestFile }
   | { status: 'rejected'; reason: string };
 
-export const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+export { sha256 };
 
 export class IngestStore {
   readonly files = new Map<string, IngestFile>();

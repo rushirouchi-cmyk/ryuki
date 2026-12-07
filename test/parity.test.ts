@@ -6,10 +6,10 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import Papa from 'papaparse';
 import { describe, expect, it } from 'vitest';
-import * as ing from '../src/ingest/parsers.js';
-import { detect } from '../src/ingest/detect.js';
-import type { Row } from '../src/ingest/util.js';
-import { byOwner, channelRows, hrMetrics } from '../src/metrics/index.js';
+import * as ing from '../src/ingest/parsers';
+import { detect } from '../src/ingest/detect';
+import type { Row } from '../src/ingest/util';
+import { byOwner, channelRows, hrMetrics } from '../src/metrics/index';
 
 // package.json が type=module なので require できない。CommonJS として評価する
 const mod = { exports: {} as any };
