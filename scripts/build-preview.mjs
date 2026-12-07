@@ -14,7 +14,7 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>採用KPI管理（試作）</title>
-<meta name="claude:search" content="求人広告の運用数字を確認する社内向けの試作画面。IndeedとAirワークのCSVやZIPをドロップすると、週次レポート、求人別・クライアント別の表、Airワークの期間集計、整合チェックが表示される。落ち着いた緑のアクセントの管理画面で、データはブラウザ内だけで集計される。">
+<meta name="claude:search" content="採用の数字を一画面で見る社内向けの試作管理画面。CA別の転職者管理シートを読み込んで面談・着座率・推薦率・内定・入社・売上をCA別と流入元別に集計し、要対応の一覧を出す。IndeedとAirワークのCSVを入れると広告の週次・求人別の表と整合チェックも出る。緑のアクセントの落ち着いた管理画面。">
 <style>${css}</style>
 </head>
 <body>

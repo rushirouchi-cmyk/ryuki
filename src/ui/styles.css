@@ -52,3 +52,11 @@ tr.tot td{font-weight:650}
 .row{margin-top:10px}
 .seg button{min-height:40px}
 @media(max-width:600px){main{padding:14px}header{padding:10px 14px}}
+.banner.er{background:var(--er2);color:var(--er)}
+th.c{text-align:center}
+.form{display:flex;flex-wrap:wrap;gap:14px 24px;margin-bottom:10px}
+.form label{display:flex;flex-direction:column;gap:4px;color:var(--mut);font-size:13px}
+.form input{font:inherit;font-size:16px;width:140px}
+.btn{min-height:40px}
+nav button{min-height:36px}
+table.l th,table.l td{text-align:left}

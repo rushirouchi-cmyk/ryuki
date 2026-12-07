@@ -4,7 +4,7 @@
 
 | プロジェクト | 状態 | 入口 |
 | --- | --- | --- |
-| 採用KPI管理システム（求人広告と人材紹介を一つの数字でつなぐ） | M2 試作 | [CLAUDE.md](CLAUDE.md), [docs/DESIGN.md](docs/DESIGN.md) |
+| 採用KPI管理システム（求人広告と人材紹介を一つの数字でつなぐ） | M3 試作 | [CLAUDE.md](CLAUDE.md), [docs/DESIGN.md](docs/DESIGN.md) |
 | 採用代行エージェント（RPO） | 設計フェーズ | このページの下半分 |
 
 ## 採用KPI管理システム
@@ -12,6 +12,7 @@
 - 設計書：[docs/DESIGN.md](docs/DESIGN.md)、管理シートの列：[docs/SHEET_SCHEMA.md](docs/SHEET_SCHEMA.md)
 - `src/ingest/`：CSVの判定・解析、冪等な取り込み、管理シートの許可リスト
 - `src/metrics/`：指標の定義（ここ以外に計算式を書かない）
+- `src/sync/`：CA別シートの読み込み・検証・出来事（イベント）化・入力漏れ
 - `src/views/`：画面用の表データ（並べ替え・絞り込みのみ）、`src/ui/`：画面（React）、`app/`：Next.js
 - `prototype/`：旧版（単一HTML）。計算ロジックの参照元
 - 画面：`npm run dev`（Next.js）。1ファイルのプレビューは `npm run preview` → `preview-dist/index.html`
