@@ -3,3 +3,4 @@ export * from './ad';
 export * from './hr';
 export * from './channel';
 export * from './margin';
+export * from './report';

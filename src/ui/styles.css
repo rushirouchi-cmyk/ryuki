@@ -66,3 +66,10 @@ input.chg{background:var(--wn2)}
 input.bad{outline:2px solid var(--er,#c0392b)}
 .sm{font-size:11px}
 .note.er{color:var(--er,#c0392b)}
+.form label.chk{justify-content:flex-end}
+.form label.chk input{width:auto}
+tr.sel td{background:var(--ac2)}
+td.ops{white-space:nowrap}
+td.ops .btn{min-height:32px;padding:4px 10px;margin-right:6px}
+dl.meta{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 20px;font-size:13px;margin:8px 0}
+dl.meta div{display:flex;gap:8px}dl.meta dt{color:var(--mut);min-width:8em}dl.meta dd{margin:0}

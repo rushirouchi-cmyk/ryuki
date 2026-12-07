@@ -18,8 +18,9 @@ import ImportView, { type LogLine } from './ImportView';
 import { monthLabel, todayJst } from './parts';
 import { fromLog, localStore, type ChangeEntry } from './settings';
 import SettingsView from './SettingsView';
+import ReportView from './ReportView';
 
-const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['set', '設定']] as const;
+const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['rep', '外部提出'], ['set', '設定']] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** reader：シートを読む関数。null＝読めない、undefined＝確認中 */
@@ -100,6 +101,7 @@ export default function App({ reader }: { reader?: SheetReader | null }) {
           <ImportView store={store} m={m} onIngested={() => setRev(r => r + 1)} log={log} setLog={setLog}
             canSync={reader === undefined ? null : !!reader} syncing={syncing} onSync={() => void runSync()} sync={sync} events={events.events} />
         )}
+        {tab === 'rep' && <ReportView snapshot={snapshot} opt={opt} months={monthsAsc} m={m} />}
         {tab === 'set' && <SettingsView s={settings} months={monthsAsc} append={appendSettings} />}
       </main>
     </>

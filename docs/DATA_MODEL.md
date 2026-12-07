@@ -48,7 +48,8 @@
 ### 提出・監査
 | テーブル | 主な列 |
 | --- | --- |
-| `report_snapshots` | id, period, definition_version, payload(jsonb), created_by, created_at |
+| `report_snapshots` | id, period, dimension, definition_version, payload(jsonb：列・伏せた後の表・定義・設定), supersedes, created_by, created_at（追記専用） |
+| `export_log` | at, user, snapshot_id, format（xlsx / pdf）, filename, result（追記専用。audit_log の export に入れてもよい） |
 | `audit_log` | at, user, action（view / edit / export / sync）, target, detail |
 
 ## 3. 今のメモリ上の型との対応
@@ -63,3 +64,4 @@
 | stage_events | `StageEvent`、`EventLog`（`src/sync/events.ts`） |
 | sync_issues | `Issue`（`src/sync/validate.ts`） |
 | settings / margin_rates / cost_inputs | 3つをまとめた変更履歴 `ChangeEntry[]`（`src/ui/settings.ts`。item＝stdRate / offerDenom / marginRate / costInput、before・after）。localStorage のキー `saiyo-kpi-settings-log-v2`。今の値は `fromLog()` で組み立てる（`Settings`、率は `MarginRateEntry[]`、実費は `CostInputEntry[]`：`src/metrics/margin.ts`）。保存先は `SettingsStore` で差し替え式 |
+| report_snapshots / export_log | `ReportSnapshot` / `ExportRecord`（`src/report/snapshot.ts`、localStorage。保存先は `ReportStore` で差し替え式） |

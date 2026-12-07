@@ -1,6 +1,6 @@
 # 開発状況（採用KPI管理システム）
 
-最終更新：2026-12-08（M4 完了時点）。機能を実装したり仕様を変えたりしたら、このファイルを同じコミットで直す。
+最終更新：2026-12-08（M5 完了時点）。機能を実装したり仕様を変えたりしたら、このファイルを同じコミットで直す。
 
 ## 1. 現在のシステム構成
 
@@ -10,9 +10,9 @@
 | 計算 | `src/metrics/`（指標の定義の正本）、`src/views/`（画面用の表データ。並べ替え・絞り込みのみ） | 同じ |
 | 取り込み | `src/ingest/`。CSVをブラウザで解析し、メモリ上の `IngestStore` に冪等に入れる | Supabase Storage に生ファイル、Postgres に行 |
 | シート同期 | `src/sync/`。CA別シートを許可リストの列だけ読む → 検証 → 出来事（イベント）化。読み込み関数（`SheetReader`）は差し替え式 | サーバー側の定期ジョブ（Google API）→ Postgres |
-| 保存 | なし（ブラウザのメモリ。再読み込みで消える）。設定の変更履歴だけ localStorage（`SettingsStore` で差し替え式） | Supabase Postgres＋行レベルセキュリティ |
+| 保存 | なし（ブラウザのメモリ。再読み込みで消える）。設定の変更履歴、外部提出のスナップショットと出力の記録だけ localStorage（`SettingsStore`・`ReportStore` で差し替え式） | Supabase Postgres＋行レベルセキュリティ |
 | 認証・権限 | なし | Google Workspace ログイン（社内ドメイン）、ロール admin / ca / ads |
-| 公開 | Claude のアーティファクト（後内さんだけが開ける非公開ページ）：https://claude.ai/artifact/JcBn77PMeogmFduEooQbFo 。Google Sheets コネクタ（get_values のみ）でCA別シートを読む | ホスティングは未決（DESIGN.md 未決事項6） |
+| 公開 | Claude のアーティファクト（後内さんだけが開ける非公開ページ）：https://claude.ai/artifact/JcBn77PMeogmFduEooQbFo 。Google Sheets コネクタ（get_values のみ）でCA別シートを読み、downloads 機能で xlsx・PDF を保存する | ホスティングは未決（DESIGN.md 未決事項6） |
 
 ### ディレクトリ
 ```
@@ -24,7 +24,8 @@ docs/SHEET_SCHEMA.md 転職者管理シートの列とCA別ファイルの運用
 docs/DECISIONS.md    過去の重要な設計判断とその理由
 docs/STATUS.md       このファイル
 src/ingest/          CSV：判定(detect)・解析(parsers)・冪等ストア(store)・整合チェック(checks)・SHA-256・シートの許可リスト(sheet)
-src/metrics/         指標：広告(ad)・人材紹介(hr)・流入元別と粗利(channel)・粗利率の月別上書きと実費(margin)
+src/metrics/         指標：広告(ad)・人材紹介(hr)・流入元別と粗利(channel)・粗利率の月別上書きと実費(margin)・外部提出の集計と少数セル(report)
+src/report/          外部提出：スナップショット(snapshot)・xlsx・PDF(pdf)
 src/sync/            シート同期：同期元(sources)・読み込み(read)・検証(validate)・出来事(events)・入力漏れ(alerts)・まとめ(index)
 src/views/           画面用データ：広告(ads)・人材紹介(hr)
 src/ui/              画面：App（タブ）・各ビュー・設定・プレビュー入口・コネクタ読み込み(mcpReader)
@@ -37,7 +38,7 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 
 ### コマンド
 - `npm install` → `npm test`（vitest）、`npm run typecheck`（tsc）、`npm run build`（Next.js）、`npm run dev`
-- プレビュー：`npm run preview` → `preview-dist/index.html`。アーティファクトの更新は publish_files で slug `8e9507f9-7420-4eab-861e-f190150b229a` に index.html を出す（宣言済みの機能：mcp → Google Sheets / get_values）
+- プレビュー：`npm run preview` → `preview-dist/index.html`。アーティファクトの更新は publish_files で slug `8e9507f9-7420-4eab-861e-f190150b229a` に index.html を出す（宣言済みの機能：mcp → Google Sheets / get_values、downloads）
 - 実CSVの回帰テスト：`KPI_FIXTURE_DIR=<CSVのフォルダ> npm test`（実データはリポジトリに入れない）
 
 ### 外部のもの
@@ -56,15 +57,16 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 | M2 | 求人広告運用ビュー：週次（月曜始まり）、Indeed 求人別（上位60件）・クライアント別・名簿紐付け、Airワーク期間集計、整合チェック（日次と求人別、名簿と応募数、紐付け率）、CSV/ZIP のドロップ取り込み | `src/views/ads.ts`, `src/ingest/checks.ts`, `src/ui/AdsView.tsx`, `src/ui/ImportView.tsx` | views |
 | M3 | CA別シートの同期（許可リストの列だけ読む）、検証（不正行は取り込まず理由を返す）、列の変化の出来事化（冪等・追記専用）、入力漏れ・期限切れ、表紙（全体KPI・ファネル・CA別・流入元別の決定と粗利）、CA別ビュー、設定（標準手数料率・内定率の分母・粗利率） | `src/sync/*`, `src/views/hr.ts`, `src/ui/HrViews.tsx`, `src/ui/SettingsView.tsx` | sync |
 | M4 | 粗利率の標準と月別上書き（流入元×月）、実費入力、コストの出し方の表示、設定の変更履歴（追記専用・誰が・いつ・前→後）、旧設定の移行、設定画面の下書き＋保存 | `src/metrics/margin.ts`, `src/ui/settings.ts`, `src/ui/SettingsView.tsx` | margin |
+| M5 | 外部提出：月・四半期、流入元別・職種別・決定先求人別、少数セル（1〜4・非表示・補助秘匿）、スナップショット（版と定義を埋め込み、追記専用、再計算は別版）、xlsx（集計・定義）、PDF（A4横）、出力の記録 | `src/metrics/report.ts`, `src/report/*`, `src/ui/ReportView.tsx`, `src/ui/reportPdf.ts`, `src/ui/download.ts` | report |
 | 運用 | CA別スプレッドシート3つとひな形の作成、各CAへの共有、既存データの移行（後内3名＋選考1件、木森19名、金本0名） | Google Drive | 元シートと11月の数字が一致することを確認済み |
 
-テスト：47件成功、1件スキップ（実CSVの回帰テスト。`KPI_FIXTURE_DIR` 指定時のみ）。
+テスト：57件成功、1件スキップ（実CSVの回帰テスト。`KPI_FIXTURE_DIR` 指定時のみ）。
 
 ## 3. 未実装機能
 
 - **M0 土台**：Supabase、Google ログイン（社内ドメイン）、ロールと行レベルセキュリティ、操作履歴（audit_log）、サーバー側のシート同期ジョブ、取り込み結果・イベント・設定の保存。未決事項6（ホスティングの契約主体と費用上限）待ち
 - **M4 の残り**：返戻金（未決事項3）、人件費（未決事項1）。決まるまで画面に「未対応」と出している
-- **M5 外部提出**：月次スナップショット、流入元・職種・決定先求人の切り口、PDF/xlsx、少数セルの扱い
+- **M5 の残り**：管理者だけに絞る権限（M0）、スナップショットのDB保存（M0）、職種別は M7（職種コード）の確定コードが入るまで「重点職種（確定）」の列だけ
 - **M6 運用**：Drive フォルダ監視の自動取り込み、入力漏れの通知（担当CA・管理者）、月曜の週次サマリーメール
 - **M7 職種コード**：コード表の版管理、AI推定（精度測定のみ）
 - 重複スカウト防止の「企業名：求人名」共有ビュー（未決事項8）
@@ -88,13 +90,17 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 | 11 | 推薦率の分子は「当月に初回面談した人のうち、推薦日が（いつでも）1件以上ある人」（旧版の定義のまま） | 月をまたぐ推薦も数える | 定義は DESIGN.md 4章のまま。変えるなら後内さんに確認 |
 | 12 | `prototype/test.js` は旧環境のパス（/mnt/user-data/uploads）を前提にしている | そのままでは動かない | 参照用。新しい回帰テストは `test/regression.test.ts` |
 | 13 | 元の「転職者管理シート（新設計・試作）」に後内さんの候補者が残っている（新ファイルと二重） | どちらに入力するか迷う | 後内さんに了承済み：今後は新ファイルに入力し、元は控え |
+| 14 | 外部提出のスナップショットと出力の記録が localStorage だけ。外部提出タブはまだ誰でも開ける | 別のブラウザでは過去の提出物が見えない。消える可能性がある。権限なし（今は公開ページ自体が後内さんだけ） | M0 で report_snapshots・export_log に移し、管理者だけに絞る（DB側） |
+| 15 | PDF の表は画像（文字を選択・検索できない）。決定先求人の名前が長いと「…」で切れる | 先方が数字をコピーできない | xlsx を併せて渡す。必要なら M0 でサーバー側のPDF作成に変える |
+| 16 | 補助秘匿は「列ごとに伏せたセルが1つなら次に小さい値も伏せる」だけ。行方向・複数の提出物の突き合わせによる逆算は防いでいない | 同じ期間で切り口を変えた提出物を並べると推測できる場合がある | 提出時に注意。必要なら規則を強める（要相談） |
+| 17 | 職種別の集計はシートの「重点職種（確定）」列だけを見る。空欄は「未確定」 | 確定コードの入力が進むまで未確定が多い | M7（職種コード）で確定コード→重点職種の対応表から出す |
 
 ## 5. 次回実施すべきタスク
 
-### 5.1 M4 の確認（後内さんに見せる）
-- 設定画面で月別の率・実費を入れ、全体進捗の「流入元別の決定と粗利」で粗利と「コストの出し方」が変わることを見てもらう
-- 旧版との差：旧版は率が1つだけ（月別なし・履歴なし）。既定値のまま（月別・実費なし）なら M3 と同じ率で計算する（`channelRows` 自体は旧版と一致：`test/parity.test.ts`）
-- 未決事項1（人件費、率と実費のどちらを正にするか）・3（返戻金）が決まれば `src/metrics/margin.ts` に足す
+### 5.1 M4・M5 の確認（後内さんに見せる）
+- M4：設定画面で月別の率・実費を入れ、全体進捗の「流入元別の決定と粗利」で粗利と「コストの出し方」が変わること
+- M5：外部提出タブで条件を選び、スナップショットを作って xlsx・PDF を保存できること。少数の伏せ方（1〜4・非表示）と決定先求人の企業名の扱い（既定は求人名だけ）でよいか
+- 旧版との差：旧版に外部提出はない（新機能）。数字は全体進捗と同じ定義（`hrMetrics`）を月ごとに合計している
 
 ### 5.2 後内さんに確認すること
 - 実CSVで広告運用ビューの数字が旧版と合うか（課題1）
@@ -102,6 +108,7 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 - 未決事項6（ホスティング）→ 決まれば M0
 - 未決事項8（企業名：求人名の共有ビュー）
 - 候補者の氏名をDBに入れない扱いでよいか（今は許可リストから外している。DECISIONS.md D-07）
+- 外部提出：少数セルの規則（D-27）、決定先求人の企業名を既定で出さないこと（D-28）、四半期が暦の3か月でよいか（D-30）、率・粗利を出さないこと（D-31）
 
 ### 5.3 その後
-M0（ホスティング決定後）→ M5 → M6 → M7。M0 では設定の変更履歴を DB に移す（`SettingsStore` を差し替える）。各M終了時に、旧版との差分と数字の一致確認の結果を後内さんに見せる。
+M0（ホスティング決定後）→ M6 → M7。M0 では設定の変更履歴・外部提出のスナップショットと出力の記録を DB に移し（`SettingsStore`・`ReportStore` を差し替える）、外部提出を管理者だけに絞る。各M終了時に、旧版との差分と数字の一致確認の結果を後内さんに見せる。
