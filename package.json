@@ -1,0 +1,33 @@
+{
+  "name": "saiyo-kpi",
+  "version": "1.0.0",
+  "description": "採用KPI管理システム",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rushirouchi-cmyk/ryuki.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rushirouchi-cmyk/ryuki/issues"
+  },
+  "homepage": "https://github.com/rushirouchi-cmyk/ryuki#readme",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/papaparse": "^5.5.2",
+    "jszip": "^3.10.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "papaparse": "^5.7.1"
+  },
+  "private": true,
+  "type": "module"
+}

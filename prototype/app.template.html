@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>採用KPI管理</title>
+<style>
+:root{--bg:#f6f5f1;--sf:#fff;--ink:#1c2321;--mut:#68716d;--ln:#e2e0d8;--ac:#0f6b5c;--ac2:#e8f2ef;--wn:#b45309;--wn2:#fdf1e0;--er:#b3261e;--er2:#fcebea;--ok:#1b7a3d;--ok2:#e6f4ea}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--sf:#1c211f;--ink:#e8ece9;--mut:#9aa5a0;--ln:#2d3430;--ac:#4cc2ac;--ac2:#18332d;--wn:#f0b25e;--wn2:#35290f;--er:#f2918a;--er2:#3a1b19;--ok:#6fd08c;--ok2:#15301d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--ln);background:var(--sf);position:sticky;top:0;z-index:5}
+h1{font-size:16px;margin:0 12px 0 0;letter-spacing:.02em}
+nav{display:flex;gap:2px;flex-wrap:wrap}
+nav button{border:0;background:none;color:var(--mut);padding:7px 14px;border-radius:6px;font:inherit;cursor:pointer}
+nav button[aria-selected=true]{background:var(--ac2);color:var(--ac);font-weight:600}
+.sp{flex:1}
+select,input[type=number],input[type=text]{font:inherit;background:var(--sf);color:var(--ink);border:1px solid var(--ln);border-radius:6px;padding:5px 8px}
+main{max-width:1180px;margin:0 auto;padding:20px}
+h2{font-size:15px;margin:26px 0 10px}
+h2:first-child{margin-top:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:10px;padding:12px 14px}
+.card .l{font-size:12px;color:var(--mut)}
+.card .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;margin-top:2px}
+.card .s{font-size:11.5px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;background:var(--sf);border:1px solid var(--ln);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--ln);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--mut);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+.wrap{overflow-x:auto;border-radius:10px}
+.note{font-size:12px;color:var(--mut);margin:6px 0}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--ac2);color:var(--ac)}
+.tag.wn{background:var(--wn2);color:var(--wn)}.tag.er{background:var(--er2);color:var(--er)}.tag.ok{background:var(--ok2);color:var(--ok)}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border:1px solid var(--ln);border-radius:8px;background:var(--sf);margin-bottom:6px}
+.drop{border:2px dashed var(--ln);border-radius:12px;padding:28px;text-align:center;background:var(--sf);color:var(--mut)}
+.drop.on{border-color:var(--ac);background:var(--ac2)}
+.btn{border:1px solid var(--ac);background:var(--ac);color:#fff;padding:7px 16px;border-radius:7px;font:inherit;cursor:pointer}
+.btn.g{background:none;color:var(--ac)}
+.btn:disabled{opacity:.5;cursor:default}
+.banner{padding:9px 14px;border-radius:8px;background:var(--wn2);color:var(--wn);margin-bottom:14px;font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:var(--sf);color:var(--mut);padding:5px 12px;font:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ac);color:#fff}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.mut{color:var(--mut)}.na{color:var(--mut);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>採用KPI管理</h1>
+  <nav id="nav" role="tablist"></nav>
+  <span class="sp"></span>
+  <label class="mut">対象月 <select id="month"></select></label>
+</header>
+<main id="main"></main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+/*CORE*/
+</script>
+<script>
+(function(){
+const K=KPI;
+const SHEET_ID='1T_YBX4Pl9VBpM1xS1-QpgpM70Gt1FbPulZ0VQ1bphDo';
+const TABS=[['all','全体進捗'],['ad','求人広告運用'],['hr','人材紹介'],['imp','取り込み'],['set','設定']];
+const S={tab:'all',month:'',media:'indeed',db:null,canWrite:false,daily:[],ads:[],jobs:[],apps:[],settings:{stdRate:35,offerDenom:'interview',cas:['後内','木森','金本'],costs:{},rates:{'ビズリーチ':60,'オープンワーク':70,'リファラル':100},rateM:{}},hrTab:'cover',cands:null,sel:null,hrErr:null,hrAt:null,staged:null,log:[],ready:{}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f0=n=>n==null?'<span class="na">—</span>':Math.round(n).toLocaleString('ja-JP');
+const yen=n=>n==null?'<span class="na">—</span>':'¥'+Math.round(n).toLocaleString('ja-JP');
+const pc=n=>n==null?'<span class="na">—</span>':(n*100).toFixed(1)+'%';
+const MN={indeed:'Indeed',air:'Airワーク'};
+const START='2026-11';
+
+function months(){const s=new Set();S.daily.forEach(r=>s.add(K.month(r.date)));S.ads.forEach(r=>s.add(K.month(r.date)));S.jobs.forEach(r=>s.add(K.month(r.from)));S.apps.forEach(r=>s.add(K.month(r.date)));
+  const now=new Date(Date.now()+9*3600e3).toISOString().slice(0,7);s.add(now);const mx=[...s].filter(Boolean).sort().pop();return K.monthList(START,mx>now?mx:now).reverse();}
+function ensureMonth(){const ms=months();if(!S.month||!ms.includes(S.month)){const d=S.daily.map(r=>K.month(r.date)).sort().pop();S.month=d||ms[0];}
+  const sel=$('#month');sel.innerHTML=months().map(m=>`<option value="${esc(m)}"${m===S.month?' selected':''}>${esc(m.replace('-','年'))}月</option>`).join('');}
+
+// 月内の媒体日次（Indeed=daily, Airワーク=ads(all)）
+function mediaRows(media,m){return media==='indeed'?S.daily.filter(r=>K.month(r.date)===m):S.ads.filter(r=>r.dist==='all'&&K.month(r.from||r.date)===m&&K.month(r.to||r.date)===m);}
+function sumRows(rows){return rows.reduce((a,r)=>K.add(a,r),K.zero());}
+
+function costFn(ch,m){
+  const mc=(S.settings.costs||{})[m]||{};const v=mc[ch];
+  if(v!=null&&v!==''&&isFinite(Number(v)))return Number(v);
+  if(ch==='Indeed')return sumRows(mediaRows('indeed',m)).cost;
+  if(ch==='Airワーク')return sumRows(mediaRows('air',m)).cost;
+  return 0;
+}
+const CHS=['Indeed','Airワーク','ビズリーチ','オープンワーク','リファラル'];
+function rateFn(ch,m){const rm=((S.settings.rateM||{})[m]||{})[ch];if(rm!=null&&rm!==''&&isFinite(Number(rm)))return Number(rm)/100;const r=(S.settings.rates||{})[ch];if(r!=null&&r!==''&&isFinite(Number(r)))return Number(r)/100;return null;}
+function chRows(m){return K.channelRows(S.cands,S.sel,m,START,hrOpt(),costFn,rateFn);}
+function allCost0(m){if(S.cands&&S.sel){const c=chRows(m).reduce((a,r)=>a+r.cur.cost,0);return c;}return CHS.reduce((a,c)=>a+costFn(c,m),0);}
+function totOf(rows,k){const a=rows.reduce((a,r)=>{const o=r[k];a.meet+=o.meet;a.joins+=o.joins;a.salesYen+=o.salesYen;a.cost+=o.cost;return a;},{meet:0,joins:0,salesYen:0,cost:0});a.gross=a.salesYen-a.cost;a.grossRate=a.salesYen>0?a.gross/a.salesYen:null;return a;}
+function channelHtml(){
+  const m=S.month;const rows=chRows(m);
+  const cell=(o)=>`<td>${f0(o.meet)}</td><td>${f0(o.joins)}</td><td>${yen(o.salesYen)}</td><td>${yen(o.cost)}</td><td>${yen(o.gross)}</td><td>${pc(o.grossRate)}</td>`;
+  const head='<th>面談</th><th>入社</th><th>売上</th><th>コスト</th><th>粗利</th><th>粗利率</th>';
+  return `<div class="wrap"><table><thead><tr><th rowspan="2">流入元</th><th colspan="6" style="text-align:center">${esc(m)} 当月</th><th colspan="6" style="text-align:center">累計（${esc(START)}〜${esc(m)}）</th></tr><tr>${head}${head}</tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.ch)}</td>${cell(r.cur)}${cell(r.cum)}</tr>`).join('')}<tr style="font-weight:650"><td>合計</td>${cell(totOf(rows,'cur'))}${cell(totOf(rows,'cum'))}</tr></tbody></table></div><p class="note">売上は入社月、決定は流入元（集客元）に紐付けています。粗利＝売上−流入元コスト。コストはIndeed/Airワークは媒体費から自動です。ビズリーチ・オープンワークは設定タブの粗利率（月ごとに変更可）から「売上×(1−粗利率)」で算出し、リファラルは月ごとにコストを入力します（人件費は含みません）。入社と費用の月がずれるため、粗利率は累計で見るのが目安です。</p>`;
+}
+function render(){
+  ensureMonth();
+  $('#nav').innerHTML=TABS.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" data-t="${k}">${l}</button>`).join('');
+  const v={all:vAll,ad:vAd,hr:vHr,imp:vImp,set:vSet}[S.tab];
+  const banner=S.db?(S.canWrite?'':'<div class="banner">閲覧のみの権限です。取り込み・設定の保存はできません。</div>'):'<div class="banner">共有保存が利用できないため、保存済みデータは表示できません（取り込みのプレビューのみ可能）。</div>';
+  $('#main').innerHTML=banner+v();
+  bind();
+}
+
+// ---- 全体進捗 ----
+function checks(m){
+  const out=[];
+  const di=sumRows(S.daily.filter(r=>K.month(r.date)===m));
+  const jb=S.jobs.filter(j=>j.media==='indeed'&&K.month(j.from)===m&&K.month(j.to)===m);
+  if(di.imp||jb.length){
+    const jt=sumRows(jb);
+    if(!jb.length)out.push(['wn','Indeed求人別データ未取込','日次は取り込み済みですが、求人別（JobsCampaigns）がありません。']);
+    else{
+      const okc=jt.cost===di.cost,oka=jt.app===di.app;
+      out.push([okc&&oka?'ok':'er','Indeed 日次と求人別の合計',`応募 日次${di.app}／求人別${jt.app}、費用 日次${di.cost.toLocaleString()}／求人別${jt.cost.toLocaleString()}`+(okc&&oka?'（一致）':'（不一致：取込漏れの可能性）')]);
+    }
+    const ap=S.apps.filter(a=>a.media==='indeed'&&K.month(a.date)===m);
+    if(ap.length||di.app){
+      const ok=ap.length===di.app;
+      out.push([ok?'ok':'wn','Indeed 応募者名簿と応募数',`名簿${ap.length}名／応募数${di.app}件`+(ok?'（一致）':`（差${di.app-ap.length}：同一人物の重複応募・名簿の取り漏れを確認）`)]);
+      const jobsAll=S.jobs.filter(j=>j.media==='indeed');
+      if(ap.length&&jobsAll.length){const mt=K.matchApplicants(ap,jobsAll);const r=mt.hit/mt.total;out.push([r>=.9?'ok':'wn','応募者→求人の自動紐付け',`${mt.hit}/${mt.total}名（${(r*100).toFixed(0)}%）。未紐付けは求人別データにない月の求人の可能性。`]);}
+    }
+  }
+  if(!S.daily.length&&!S.ads.length)out.push(['wn','データ未取込','「取り込み」タブからCSVを投入してください。']);
+  return out;
+}
+function vAll(){
+  const m=S.month,opt=hrOpt();
+  const mi=sumRows(mediaRows('indeed',m)),ma=sumRows(mediaRows('air',m)),mt=K.add(K.add(K.zero(),mi),ma);
+  const h=S.cands&&S.sel?K.hrMetrics(S.cands,S.sel,m,opt):null;
+  const card=(l,v,s)=>`<div class="card"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s||'&nbsp;'}</div></div>`;
+  const allCost=allCost0(m);const gross=h?h.sales*10000-allCost:null;
+  let html=`<h2>${esc(m)} 全体サマリー</h2><div class="cards">`+
+   card('流入コスト（合計）',yen(allCost0(m)),`うち広告媒体 ${yen(mt.cost)}`)+
+   card('応募数（合計）',f0(mt.app),`CPA ${yen(K.div(mt.cost,mt.app))}`)+
+   card('面談人数',h?f0(h.meet):'<span class="na">—</span>','初回面談月ベース')+
+   card('推薦率',h?pc(h.recRate):'<span class="na">—</span>',h?`3社以上 ${pc(h.rec3Rate)}`:'')+
+   card('内定数',h?f0(h.offers):'<span class="na">—</span>',h?`内定率 ${pc(h.offerRate)}`:'')+
+   card('売上（入社月）',h?yen(h.sales*10000):'<span class="na">—</span>',h&&h.stdUsed?`標準料率${S.settings.stdRate}%の仮置き ${h.stdUsed}件`:'')+
+   card('粗利（暫定）',h?yen(gross):'<span class="na">—</span>',h?`粗利率 ${pc(h.sales>0?gross/(h.sales*10000):null)}`:'売上 − 流入元コスト')+
+   `</div>`;
+  const cl=(h&&mt)?[['表示',mt.imp],['クリック',mt.clk],['応募',mt.app],['面談',h.meet],['推薦（1社以上）',h.rec1],['書類通過',h.passed],['初回面接',h.itv],['内定',h.offers],['承諾',h.accepted],['入社',h.joins]]:null;
+  html+='<h2>集客〜決定のファネル</h2>';
+  if(cl){html+=`<div class="wrap"><table><thead><tr>${cl.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead><tbody><tr>${cl.map(c=>`<td>${f0(c[1])}</td>`).join('')}</tr></tbody></table></div><p class="note">集客（表示〜応募）は期間集計、面談以降は各イベントの発生月で数えています（コホートの追跡は人材紹介タブ）。</p>`;}
+  else html+='<p class="note">人材紹介側のデータを読み込み中、または未接続です（人材紹介タブで状態を確認できます）。</p>';
+  if(S.cands&&S.sel)html+='<h2>流入元別の決定と粗利</h2>'+channelHtml();
+  html+='<h2>整合チェック</h2>'+checks(m).map(c=>`<div class="chk"><span class="tag ${c[0]}">${{ok:'OK',wn:'確認',er:'不一致'}[c[0]]}</span><div><b>${esc(c[1])}</b><div class="note">${esc(c[2])}</div></div></div>`).join('');
+  return html;
+}
+
+// ---- 求人広告運用 ----
+function weeklyTable(rows){
+  const w=K.groupBy(rows,r=>K.weekStart(r.date));
+  const ks=Object.keys(w).sort();
+  if(!ks.length)return '<p class="note">この月のデータはありません。</p>';
+  const tot=K.zero();
+  const body=ks.map(k=>{const t=w[k];K.add(tot,t);const r=K.rates(t);return `<tr><td>${esc(k)} 週</td><td>${f0(t.imp)}</td><td>${f0(t.clk)}</td><td>${pc(r.ctr)}</td><td>${f0(t.st)}</td><td>${f0(t.app)}</td><td>${pc(r.ar)}</td><td>${yen(t.cost)}</td><td>${yen(r.cpa)}</td></tr>`}).join('');
+  const r=K.rates(tot);
+  return `<div class="wrap"><table><thead><tr><th>週（月曜始）</th><th>表示</th><th>クリック</th><th>CTR</th><th>応募開始</th><th>応募</th><th>応募率</th><th>費用</th><th>CPA</th></tr></thead><tbody>${body}<tr style="font-weight:650"><td>月合計</td><td>${f0(tot.imp)}</td><td>${f0(tot.clk)}</td><td>${pc(r.ctr)}</td><td>${f0(tot.st)}</td><td>${f0(tot.app)}</td><td>${pc(r.ar)}</td><td>${yen(tot.cost)}</td><td>${yen(r.cpa)}</td></tr></tbody></table></div><p class="note">週が月をまたぐ場合は、この月に含まれる日だけを集計しています。</p>`;
+}
+function vAd(){
+  const m=S.month,md=S.media;
+  let h=`<div class="row"><div class="seg">${['indeed','air'].map(k=>`<button data-m="${k}" aria-pressed="${md===k}">${MN[k]}</button>`).join('')}</div></div>`;
+  const rows=mediaRows(md,m);
+  h+=`<h2>${MN[md]} 週次レポート</h2>`+weeklyTable(rows);
+  const tz=sumRows(rows);
+  if(md==='indeed'){
+    const jobs=S.jobs.filter(j=>j.media==='indeed'&&K.month(j.from)===m).sort((a,b)=>b.cost-a.cost);
+    const apps=S.apps.filter(a=>a.media==='indeed'&&K.month(a.date)===m);
+    const mt=jobs.length?K.matchApplicants(apps,jobs):null;const cnt={};
+    if(mt)mt.res.forEach(x=>{if(x.job){cnt[x.job.id]=(cnt[x.job.id]||0)+1}});
+    h+='<h2>求人別（クライアント×求人タイトル）</h2>';
+    if(!jobs.length)h+='<p class="note">この月の求人別データがありません。</p>';
+    else h+=`<div class="wrap"><table><thead><tr><th>クライアント／求人</th><th>表示</th><th>クリック</th><th>応募</th><th>費用</th><th>CPA</th><th>名簿紐付け</th></tr></thead><tbody>${jobs.slice(0,60).map(j=>`<tr><td style="white-space:normal;min-width:260px"><span class="mut">${esc(j.client)}</span><br>${esc(j.title)}</td><td>${f0(j.imp)}</td><td>${f0(j.clk)}</td><td>${f0(j.app)}</td><td>${yen(j.cost)}</td><td>${yen(K.div(j.cost,j.app))}</td><td>${f0(cnt[j.id]||0)}</td></tr>`).join('')}</tbody></table></div><p class="note">上位60件（費用順）。同じタイトルの求人は勤務地をまとめて集計しています。</p>`;
+    const cl=K.groupBy(jobs.map(j=>({...j,k:j.client})),r=>r.k);
+    if(jobs.length)h+=`<h2>クライアント別</h2><div class="wrap"><table><thead><tr><th>クライアント</th><th>表示</th><th>クリック</th><th>応募</th><th>費用</th><th>CPA</th></tr></thead><tbody>${Object.entries(cl).sort((a,b)=>b[1].cost-a[1].cost).map(([k,t])=>`<tr><td>${esc(k)}</td><td>${f0(t.imp)}</td><td>${f0(t.clk)}</td><td>${f0(t.app)}</td><td>${yen(t.cost)}</td><td>${yen(K.div(t.cost,t.app))}</td></tr>`).join('')}</tbody></table></div>`;
+  }else{
+    const reps={};S.ads.filter(r=>r.dist==='all').forEach(r=>{const k=(r.from||r.date)+'〜'+(r.to||r.date);(reps[k]||(reps[k]=[])).push(r);});
+    const rk=Object.keys(reps).sort();
+    h+='<h2>広告別レポート（期間集計）</h2>';
+    if(!rk.length)h+='<p class="note">Airワークの広告別データがありません。</p>';
+    rk.reverse().slice(0,1).forEach(k=>{const g=K.groupBy(reps[k],r=>r.campaign||r.adNo);const t0=sumRows(reps[k]);
+      h+=`<p class="note">期間：${esc(k)}（日別ではない期間まとめのデータです。日次で出力すると週次表に反映されます）</p><div class="wrap"><table><thead><tr><th>キャンペーン</th><th>表示</th><th>クリック</th><th>応募</th><th>費用</th><th>CPA</th></tr></thead><tbody>${Object.entries(g).sort((a,b)=>b[1].cost-a[1].cost).map(([n,t])=>`<tr><td>${esc(n)}</td><td>${f0(t.imp)}</td><td>${f0(t.clk)}</td><td>${f0(t.app)}</td><td>${yen(t.cost)}</td><td>${yen(K.div(t.cost,t.app))}</td></tr>`).join('')}<tr style="font-weight:650"><td>合計</td><td>${f0(t0.imp)}</td><td>${f0(t0.clk)}</td><td>${f0(t0.app)}</td><td>${yen(t0.cost)}</td><td>${yen(K.div(t0.cost,t0.app))}</td></tr></tbody></table></div>`;});
+    const aa=S.apps.filter(a=>a.media==='air'&&K.month(a.date)===m);
+    h+=`<p class="note">Airワーク応募一覧（${aa.length}件）は取り込み済み。現在は参考データ（支援先）で、自社運用は来週以降の取り込みで切り替わります。</p>`;
+  }
+  return h;
+}
+
+// ---- 人材紹介 ----
+function hrOpt(){return{stdRate:S.settings.stdRate/100,offerDenom:S.settings.offerDenom};}
+function vHr(){
+  let h='';
+  if(S.hrErr)h+=`<div class="banner">${esc(S.hrErr)}</div>`;
+  if(!S.cands){return h+'<p class="note">管理シートを読み込み中です…（読み込めない場合は上の表示を確認してください）</p><button class="btn g" data-a="reload">再読み込み</button>';}
+  const tabs=['cover',...S.settings.cas];
+  if(!tabs.includes(S.hrTab))S.hrTab='cover';
+  h+=`<div class="row"><div class="seg">${tabs.map(k=>`<button data-h="${esc(k)}" aria-pressed="${S.hrTab===k}">${k==='cover'?'全体（表紙）':esc(k)+'さん'}</button>`).join('')}</div></div>`;
+  h+=S.hrTab==='cover'?hrCover():hrPerson(S.hrTab);
+  h+=`<p class="note">最終読み込み：${S.hrAt?esc(new Date(S.hrAt).toLocaleString('ja-JP')):'—'}　<button class="btn g" data-a="reload">再読み込み</button>　シート上の個人名・連絡先はこの画面に保存しません（表示のたびにシートから読み込みます）。</p>`;
+  return h;
+}
+function kpiRows(){
+  return [['面談人数',c=>f0(c.meet)],['面談実施率（日程確定後）',c=>c.hasMeetCols?pc(c.meetRate):'<span class="na">入力列なし</span>'],['推薦率（1社以上）',c=>pc(c.recRate)],['3社以上推薦率',c=>pc(c.rec3Rate)],['推薦件数',c=>f0(c.recCount)],['書類選考通過率（暫定）',c=>pc(c.passRate)],['初回面接数',c=>f0(c.itv)],['内定数',c=>f0(c.offers)],[`内定率（分母：${S.settings.offerDenom==='rec'?'推薦件数':'初回面接'}）`,c=>pc(c.offerRate)],['内定承諾率',c=>pc(c.acceptRate)],['入社数',c=>f0(c.joins)],['売上（入社月）',c=>yen(c.sales*10000)]];
+}
+function hrCover(){
+  const ms=K.monthList(START,S.month).slice(-3).reverse();
+  const col=ms.map(m=>K.hrMetrics(S.cands,S.sel,m,hrOpt()));
+  let h=`<h2>人材紹介 全体数値</h2><div class="wrap"><table><thead><tr><th></th>${ms.map(m=>`<th>${esc(m)}</th>`).join('')}</tr></thead><tbody>${kpiRows().map(r=>`<tr><td>${r[0]}</td>${col.map(c=>`<td>${r[1](c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  h+=`<p class="note">面談実施率は、シートに「面談日程確定日」「面談結果」列を追加すると自動で表示されます。書類通過は「初回面接日あり」で暫定判定。売上は提示年収×手数料率（空欄は標準${esc(S.settings.stdRate)}%）。</p>`;
+  h+='<h2>流入元別の決定と粗利</h2>'+channelHtml();
+  const cas=S.settings.cas;
+  const ow=K.byOwner(S.cands,S.sel,S.month,hrOpt(),cas);
+  h+=`<h2>${esc(S.month)} CA別</h2><div class="wrap"><table><thead><tr><th>CA</th><th>担当候補者</th><th>面談</th><th>推薦率</th><th>3社以上</th><th>面接</th><th>内定</th><th>入社</th><th>売上</th></tr></thead><tbody>${ow.map(o=>{const n=S.cands.filter(c=>o.owner==='担当未設定・他'?!cas.includes(c['担当者']):c['担当者']===o.owner).length;return `<tr><td>${esc(o.owner)}</td><td>${f0(n)}</td><td>${f0(o.meet)}</td><td>${pc(o.recRate)}</td><td>${pc(o.rec3Rate)}</td><td>${f0(o.itv)}</td><td>${f0(o.offers)}</td><td>${f0(o.joins)}</td><td>${yen(o.sales*10000)}</td></tr>`}).join('')}</tbody></table></div>`;
+  const un=S.cands.filter(c=>!cas.includes(c['担当者'])&&String(c['氏名']||'').trim());
+  if(un.length)h+=`<p class="note">担当CAが未設定、または設定外の候補者が${un.length}名います（CA一覧は設定タブで変更できます）。</p>`;
+  return h;
+}
+function hrPerson(ca){
+  const mine=S.cands.filter(c=>c['担当者']===ca&&String(c['氏名']||'').trim());
+  const ids=new Set(mine.map(c=>c['候補者ID']));const sel=S.sel.filter(s=>ids.has(s['候補者ID']));
+  const m=S.month;const hm=K.hrMetrics(mine,sel,m,hrOpt());
+  const card=(l,v)=>`<div class="card"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  let h=`<h2>${esc(ca)}さん ${esc(m)} の数値</h2><div class="cards">${card('担当候補者',f0(mine.length))}${card('面談',f0(hm.meet))}${card('推薦率',pc(hm.recRate))}${card('初回面接',f0(hm.itv))}${card('内定',f0(hm.offers))}${card('売上（入社月）',yen(hm.sales*10000))}</div>`;
+  const ord=mine.slice().sort((a,b)=>(String(b['要対応']||'')?1:0)-(String(a['要対応']||'')?1:0)||String(a['次回接点日']||'9999').localeCompare(String(b['次回接点日']||'9999')));
+  h+=`<h2>顧客管理（候補者）</h2><div class="wrap"><table><thead><tr><th>氏名</th><th>流入元</th><th>初回面談日</th><th>活動状況</th><th>次回接点日</th><th>次回アクション</th><th>選考中</th><th>要対応</th></tr></thead><tbody>${ord.map(c=>`<tr><td>${esc(c['氏名'])}</td><td style="text-align:left">${esc(K.channelOf(c['流入元']))}</td><td>${esc(c['初回面談日'])}</td><td style="text-align:left">${esc(c['活動状況'])}</td><td>${esc(c['次回接点日'])}</td><td style="white-space:normal;text-align:left;min-width:180px">${esc(c['次回アクション'])}</td><td>${esc(c['進行中の選考数'])}</td><td style="text-align:left">${c['要対応']?'<span class="tag wn">'+esc(c['要対応'])+'</span>':''}</td></tr>`).join('')||'<tr><td colspan="8" class="na">担当の候補者がいません</td></tr>'}</tbody></table></div>`;
+  h+=`<h2>選考状況</h2><div class="wrap"><table><thead><tr><th>氏名</th><th>企業</th><th>求人</th><th>ステージ</th><th>推薦日</th><th>初回面接日</th><th>確度</th><th>次の一手</th></tr></thead><tbody>${sel.map(s=>`<tr><td>${esc(s['氏名'])}</td><td style="text-align:left">${esc(s['企業名'])}</td><td style="white-space:normal;text-align:left;min-width:200px">${esc(s['求人名'])}</td><td style="text-align:left">${esc(s['ステージ'])}</td><td>${esc(s['推薦日'])}</td><td>${esc(s['初回面接日'])}</td><td>${esc(s['確度'])}</td><td style="white-space:normal;text-align:left">${esc(s['次の一手'])}</td></tr>`).join('')||'<tr><td colspan="8" class="na">選考中の案件がありません</td></tr>'}</tbody></table></div>`;
+  return h;
+}
+function monthsBack(m,n){const o=[];let [y,mo]=m.split('-').map(Number);for(let i=0;i<n;i++){mo--;if(!mo){mo=12;y--;}o.push(y+'-'+String(mo).padStart(2,'0'));}return o;}
+
+// ---- 取り込み ----
+function vImp(){
+  let h=`<h2>CSVの取り込み</h2><div class="drop" id="drop">ここにCSV／ZIPをドラッグ、または<br><input type="file" id="file" multiple accept=".csv,.zip" style="margin-top:8px"><div class="note">Indeed（日次・費用・求人別・応募者）とAirワーク（応募一覧・求人別/広告別のZIP）を自動判別します。同じ期間を再取り込みしても上書きされるだけで二重計上されません。</div></div>`;
+  if(S.staged){
+    const g=S.staged;
+    h+=`<h2>取り込み内容の確認</h2><div class="wrap"><table><thead><tr><th>ファイル</th><th>種別</th><th>行数</th><th>保存件数</th><th>メモ</th></tr></thead><tbody>${g.items.map(i=>`<tr><td style="white-space:normal">${esc(i.name)}</td><td>${esc(i.label)}</td><td>${f0(i.rows)}</td><td>${f0(i.recs)}</td><td style="white-space:normal;text-align:left">${esc(i.memo||'')}</td></tr>`).join('')}</tbody></table></div>`;
+    h+=`<div class="row" style="margin-top:12px"><button class="btn" id="save"${S.db&&S.canWrite?'':' disabled'}>この内容で保存</button><button class="btn g" id="clear">破棄</button><span class="note" id="prog"></span></div>`;
+  }
+  if(S.log.length)h+='<h2>履歴</h2>'+S.log.map(l=>`<div class="note">${esc(l)}</div>`).join('');
+  h+='<p class="note">個人情報の扱い：Indeed応募者は氏名と照合用の匿名キーのみ保存し、メールアドレス・電話番号・メモは保存しません。Airワーク応募者は氏名も保存しません。</p>';
+  return h;
+}
+const LBL={indeed_daily:'Indeed 日次（表示〜費用）',indeed_jobs:'Indeed 求人別',indeed_applicants:'Indeed 応募者',air_applicants:'Airワーク 応募一覧',air_ads:'Airワーク 広告別（日次）',air_jobs:'Airワーク 求人別',unknown:'判別できません'};
+async function decode(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){return new TextDecoder('shift_jis').decode(buf);}}
+async function stage(files){
+  const items=[],recs={daily:[],ads:[],jobs:[],apps:[]};
+  async function one(name,buf){
+    const text=await decode(buf);const rows=K.parseCSV(text,Papa);
+    if(!rows.length){items.push({name,label:'空のファイル',rows:0,recs:0});return;}
+    const d=K.detect(Object.keys(rows[0]),name);const it={name,label:LBL[d.kind],rows:rows.length,recs:0,memo:''};
+    const rg=K.rangeFromName(name);
+    if(d.kind==='indeed_daily'){const r=K.indeedDaily(rows);recs.daily.push(...r);it.recs=r.length;it.memo=r.length?r[0].date+' 〜 '+r[r.length-1].date:'';}
+    else if(d.kind==='indeed_jobs'){if(!rg){it.memo='ファイル名から期間（YYYYMMDD_YYYYMMDD）が読めないため保存しません';}else{const r=K.indeedJobs(rows,rg);recs.jobs.push(...r);it.recs=r.length;it.memo=`${rg.from}〜${rg.to}／同名求人を集約`;}}
+    else if(d.kind==='indeed_applicants'){const r=K.indeedApplicants(rows);recs.apps.push(...r);it.recs=r.length;it.memo='氏名＋匿名キーのみ保存';}
+    else if(d.kind==='air_applicants'){const r=K.airApplicants(rows);recs.apps.push(...r);it.recs=r.length;it.memo='氏名・連絡先は保存しません';}
+    else if(d.kind==='air_ads'){if(!rg){it.memo='期間（ファイル名）が読めないため保存しません';}else{const r=K.airAds(rows,d.dist,rg);recs.ads.push(...r);it.recs=r.length;it.memo=`期間集計 ${rg.from}〜${rg.to}／配信種別：${d.dist}`;}}
+    else if(d.kind==='air_jobs'){if(d.dist!=='all'){it.memo='all_ のみ保存（二重計上防止）';}else if(!rg){it.memo='期間が読めないため保存しません';}else{const r=K.airJobs(rows,rg);recs.jobs.push(...r);it.recs=r.length;it.memo='日付はファイル名の期間';}}
+    items.push(it);
+  }
+  for(const f of files){
+    const buf=await f.arrayBuffer();
+    if(/\.zip$/i.test(f.name)){const z=await JSZip.loadAsync(buf);for(const n of Object.keys(z.files)){if(/\.csv$/i.test(n)&&!z.files[n].dir)await one(n,await z.files[n].async('arraybuffer'));}}
+    else await one(f.name,buf);
+  }
+  S.staged={items,recs};render();
+}
+async function save(){
+  const g=S.staged;if(!g||!S.db)return;const btn=$('#save'),pr=$('#prog');btn.disabled=true;
+  const jobsList=[];
+  const merged={};g.recs.daily.forEach(r=>{const o=merged[r.date]||(merged[r.date]={media:'indeed',date:r.date,imp:0,clk:0,st:0,app:0,cost:0});['imp','clk','st','app','cost'].forEach(k=>o[k]=Math.max(o[k],r[k]));});
+  Object.values(merged).forEach(r=>{const ex=S.daily.find(x=>x.date===r.date);if(ex)['imp','clk','st','app','cost'].forEach(k=>r[k]=Math.max(r[k],ex[k]||0));jobsList.push(['daily/indeed-'+r.date.replace(/-/g,''),r]);});
+  g.recs.ads.forEach(r=>{const {id,...d}=r;jobsList.push(['ads/'+id,d]);});
+  g.recs.jobs.forEach(r=>{const {id,...d}=r;jobsList.push(['jobs/'+id,d]);});
+  const seen=new Set();g.recs.apps.forEach(r=>{if(seen.has(r.id))return;seen.add(r.id);const {id,...d}=r;jobsList.push(['applicants/'+id,d]);});
+  let done=0,fail=0;const total=jobsList.length;let i=0;
+  async function worker(){while(i<jobsList.length){const [p,d]=jobsList[i++];try{await S.db.doc(p).set(d);}catch(e){fail++;if(e&&e.code==='quota_exceeded'){fail+=jobsList.length;i=jobsList.length;}}done++;if(done%20===0)pr.textContent=`保存中 ${done}/${total}`;}}
+  await Promise.all(Array.from({length:6},worker));
+  S.log.unshift(`${new Date().toLocaleString('ja-JP')} 保存 ${total-fail}/${total}件`+(fail?`（失敗${fail}件）`:''));
+  S.staged=null;render();
+}
+
+// ---- 設定 ----
+function vSet(){
+  const s=S.settings;const ms=K.monthList(START,S.month);
+  const costRows=ms.map(m=>`<tr><td>${esc(m)}</td>${CHS.map(ch=>{const v=((s.costs||{})[m]||{})[ch];const auto=(ch==='Indeed'||ch==='Airワーク')?costFn(ch,m):null;return `<td><input type="number" min="0" step="1000" data-c="${esc(m)}|${esc(ch)}" value="${v==null?'':esc(v)}" placeholder="${auto==null?'0':'自動 '+Math.round(auto)}" style="width:110px"></td>`}).join('')}</tr>`).join('');
+  return `<h2>集計ルール（暫定値）</h2>
+  <div class="chk"><div><b>CA（担当者）</b><div class="note">人材紹介タブに個人の顧客管理が並びます。管理シートの「担当者」列と同じ表記でカンマ区切り。</div><input type="text" id="s-cas" value="${esc(s.cas.join(','))}" style="width:260px"></div></div>
+  <div class="chk"><div><b>標準手数料率（%）</b><div class="note">シートの「手数料率」が空欄の入社決定に使います。契約ごとの料率が入るまでの仮置き。</div><input type="number" id="s-std" min="0" max="100" step="0.5" value="${esc(s.stdRate)}"></div></div>
+  <div class="chk"><div><b>内定率の分母</b><div class="note">初回面接に対する内定か、推薦件数に対する内定か。</div><div class="seg"><button data-d="interview" aria-pressed="${s.offerDenom==='interview'}">初回面接</button><button data-d="rec" aria-pressed="${s.offerDenom==='rec'}">推薦件数</button></div></div></div>
+  <h2>粗利率（%）</h2>
+  <p class="note">ビズリーチ・オープンワーク・リファラルは決定数に応じて率が変わりうるため、標準の率と、月ごとの上書きを入力できます。月の欄が空欄なら標準の率を使い、コスト＝売上×(1−粗利率) で計算します。</p>
+  <div class="chk"><div><b>標準の粗利率（%）</b><div class="note">ビズリーチ</div><input type="number" id="r-biz" min="0" max="100" step="0.5" value="${esc((s.rates||{})['ビズリーチ']??'')}"></div><div><div class="note">リファラル</div><input type="number" id="r-ref" min="0" max="100" step="0.5" value="${esc((s.rates||{})['リファラル']??'')}"></div><div><div class="note">オープンワーク</div><input type="number" id="r-ow" min="0" max="100" step="0.5" value="${esc((s.rates||{})['オープンワーク']??'')}"></div></div>
+  <div class="wrap"><table><thead><tr><th>月</th><th>ビズリーチ（%）</th><th>オープンワーク（%）</th><th>リファラル（%）</th></tr></thead><tbody>${ms.map(m=>`<tr><td>${esc(m)}</td>${['ビズリーチ','オープンワーク','リファラル'].map(ch=>{const v=((s.rateM||{})[m]||{})[ch];return `<td><input type="number" min="0" max="100" step="0.5" data-r="${esc(m)}|${esc(ch)}" value="${v==null?'':esc(v)}" placeholder="標準 ${esc((s.rates||{})[ch]??'')}" style="width:110px"></td>`}).join('')}</tr>`).join('')}</tbody></table></div>
+  <h2>流入元別コスト（円・月ごと）</h2>
+  <p class="note">空欄＝自動（IndeedとAirワークは媒体費の実績）。ビズリーチ・オープンワーク・リファラル（紹介謝礼など）は月ごとに入力してください。ビズリーチ・オープンワークは上の粗利率を使うため、ここは空欄のままで構いません。粗利は 売上 − コスト で計算します（人件費は含みません）。</p>
+  <div class="wrap"><table><thead><tr><th>月</th>${CHS.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${costRows}</tbody></table></div>
+  <p class="note">変更は共有されます（全員の画面に反映）。</p><button class="btn" id="s-save"${S.db&&S.canWrite?'':' disabled'}>保存</button>`;
+}
+
+function bind(){
+  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{S.media=b.dataset.m;render();});
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{S.settings={...S.settings,offerDenom:b.dataset.d};render();});
+  document.querySelectorAll('[data-a="reload"]').forEach(b=>b.onclick=()=>loadHr(true));
+  const dr=$('#drop');if(dr){['dragenter','dragover'].forEach(e=>dr.addEventListener(e,x=>{x.preventDefault();dr.classList.add('on');}));['dragleave','drop'].forEach(e=>dr.addEventListener(e,x=>{x.preventDefault();dr.classList.remove('on');}));dr.addEventListener('drop',x=>{const fs=[...x.dataTransfer.files];if(fs.length)stage(fs);});}
+  const fi=$('#file');if(fi)fi.onchange=()=>{if(fi.files.length)stage([...fi.files]);};
+  const sv=$('#save');if(sv)sv.onclick=save;const cl=$('#clear');if(cl)cl.onclick=()=>{S.staged=null;render();};
+  document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{S.hrTab=b.dataset.h;render();});
+  const ss=$('#s-save');if(ss)ss.onclick=async()=>{const v=parseFloat($('#s-std').value);const cas=$('#s-cas').value.split(/[,、，\s]+/).filter(Boolean);const costs={};document.querySelectorAll('[data-c]').forEach(i=>{if(i.value==='')return;const [m,ch]=i.dataset.c.split('|');(costs[m]||(costs[m]={}))[ch]=Number(i.value);});const rates={};[['ビズリーチ','#r-biz'],['オープンワーク','#r-ow'],['リファラル','#r-ref']].forEach(([ch,id])=>{const x=$(id).value;if(x!=='')rates[ch]=Number(x);});const rateM={};document.querySelectorAll('[data-r]').forEach(i=>{if(i.value==='')return;const [m,ch]=i.dataset.r.split('|');(rateM[m]||(rateM[m]={}))[ch]=Number(i.value);});const n={stdRate:isFinite(v)?v:35,offerDenom:S.settings.offerDenom,cas:cas.length?cas:['後内','木森','金本'],costs,rates,rateM};try{await S.db.doc('settings/main').set(n);S.settings=n;ss.textContent='保存しました';}catch(e){ss.textContent='保存できませんでした';}};
+
+}
+$('#nav').addEventListener('click',e=>{const t=e.target.closest('button');if(t){S.tab=t.dataset.t;render();}});
+$('#month').addEventListener('change',e=>{S.month=e.target.value;render();});
+
+// ---- 人材紹介シート読込（Google Sheets コネクタ）----
+let mcp=null,unW=[];
+function mcpMsg(e){const c=e&&e.code;return({needs_reauth:'Google Sheetsの接続が切れています。claude.aiの設定 → コネクタで再接続してください。',server_not_connected:'Google Sheetsコネクタが接続されていません。claude.aiの設定 → コネクタで追加してください。',not_in_manifest:'このページでのGoogle Sheets利用が許可されていません。',approval_required:'Google Sheetsの利用の承認が必要です。「再読み込み」を押して許可してください。',blocked_by_policy:'組織のポリシーによりGoogle Sheetsは利用できません。',selection_required:'Google Sheetsのコネクタが複数あります。使うものを選択してください。'})[c]||('管理シートを読み込めませんでした（'+(c||'エラー')+'）。時間をおいて再読み込みしてください。');}
+async function loadHr(force){
+  if(!mcp){S.hrErr='このビューではGoogle Sheets連携が使えません。';render();return;}
+  try{
+    const g=r=>mcp.callTool('Google Sheets','get_values',{spreadsheetId:SHEET_ID,range:r},{cache:force?{staleTime:0,gcTime:60000,refresh:true}:{staleTime:60000,gcTime:300000}});
+    const [a,b]=await Promise.all([g('候補者!A1:AF500'),g('選考!A1:AF500')]);
+    const va=a.payload&&a.payload.values,vb=b.payload&&b.payload.values;
+    if(!va||!vb)throw {code:'bad_payload'};
+    S.cands=K.table(va);S.sel=K.table(vb);S.hrErr=null;S.hrAt=Date.now();
+  }catch(e){S.hrErr=mcpMsg(e);}
+  render();
+}
+
+// ---- 起動 ----
+render();
+(async function init(){
+  try{
+    const db=await claude.use('db');S.db=db;
+    try{const u=await claude.use('user');const w=u&&await u.can('data.write');S.canWrite=w!==false;}catch(e){S.canWrite=true;}
+    if(db){
+      const sub=(name,key,tf)=>{db.collection(name).onSnapshot(sn=>{S[key]=sn.docs.map(d=>({id:d.id,...d.data()}));S.ready[key]=1;ensureMonth();if(!(S.tab==='imp'&&S.staged))render();},()=>{});};
+      sub('daily','daily');sub('ads','ads');sub('jobs','jobs');sub('applicants','apps');
+      db.doc('settings/main').onSnapshot(d=>{if(d.exists){const x=d.data();S.settings={stdRate:x.stdRate!=null?x.stdRate:35,offerDenom:x.offerDenom||'interview',cas:Array.isArray(x.cas)&&x.cas.length?x.cas:['後内','木森','金本'],costs:x.costs||{},rates:Object.assign({'ビズリーチ':60,'オープンワーク':70,'リファラル':100},x.rates||{}),rateM:x.rateM||{}};render();}},()=>{});
+    }
+  }catch(e){}
+  try{mcp=await claude.use('mcp');}catch(e){mcp=null;}
+  loadHr(false);
+})();
+})();
+</script>
+</body>
+</html>
