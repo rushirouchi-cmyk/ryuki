@@ -65,3 +65,4 @@
 | sync_issues | `Issue`（`src/sync/validate.ts`） |
 | settings / margin_rates / cost_inputs | 3つをまとめた変更履歴 `ChangeEntry[]`（`src/ui/settings.ts`。item＝stdRate / offerDenom / marginRate / costInput、before・after）。localStorage のキー `saiyo-kpi-settings-log-v2`。今の値は `fromLog()` で組み立てる（`Settings`、率は `MarginRateEntry[]`、実費は `CostInputEntry[]`：`src/metrics/margin.ts`）。保存先は `SettingsStore` で差し替え式 |
 | report_snapshots / export_log | `ReportSnapshot` / `ExportRecord`（`src/report/snapshot.ts`、localStorage。保存先は `ReportStore` で差し替え式） |
+| （自由記入） | 持たない。顧客管理画面だけが `readFreeText`（`src/sync/write.ts`）でシートから読み、メモリに置く。DBに入れるかは M0 で決める（入れるなら分析用テーブルとは分け、閲覧権限を担当CAと管理者に限る） |

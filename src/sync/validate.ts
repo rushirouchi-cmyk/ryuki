@@ -10,11 +10,11 @@ import type { RawSheet } from './read';
 export const STAGES = ['提案', '推薦・書類選考中', '面接', '内定', '内定承諾', '入社', '辞退', '不採用'] as const;
 export const ACTIVITY = ['活動中', '保留', '決定', '終了'] as const;
 
-const CAND_DATES = ['初回面談日', '次回接点日', '面談日程確定日', '面談予定日'];
-const SEL_DATES = ['提案日', '推薦日', '初回面接日', '次回面接日', '内定日', '承諾日', '入社予定日', '入社日', '次の一手の期限'];
+export const CAND_DATES = ['初回面談日', '次回接点日', '面談日程確定日', '面談予定日'];
+export const SEL_DATES = ['提案日', '推薦日', '初回面接日', '次回面接日', '内定日', '承諾日', '入社予定日', '入社日', '次の一手の期限'];
 
 /** ステージごとに入っていなければならない日付・理由 */
-const REQUIRED_BY_STAGE: Record<string, string[]> = {
+export const REQUIRED_BY_STAGE: Record<string, string[]> = {
   '提案': ['提案日'],
   '推薦・書類選考中': ['提案日', '推薦日'],
   '面接': ['提案日', '推薦日', '初回面接日'],

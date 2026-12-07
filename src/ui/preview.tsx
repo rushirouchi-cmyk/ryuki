@@ -3,16 +3,19 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { SheetReader } from '../sync/sources';
 import App from './App';
-import { mcpReader } from './mcpReader';
+import type { SheetWriter } from '../sync/sources';
+import { mcpReader, mcpWriter } from './mcpReader';
 
 function Root() {
   const [reader, setReader] = useState<SheetReader | null | undefined>(undefined);
+  const [writer, setWriter] = useState<SheetWriter | null>(null);
   useEffect(() => {
     const t = setTimeout(() => setReader((r: SheetReader | null | undefined) => (r === undefined ? null : r)), 12000);
     mcpReader().then(r => setReader(() => r)).catch(() => setReader(null));
+    mcpWriter().then(w => setWriter(() => w)).catch(() => setWriter(null));
     return () => clearTimeout(t);
   }, []);
-  return <App reader={reader} />;
+  return <App reader={reader} writer={writer} />;
 }
 
 createRoot(document.getElementById('root')!).render(<Root />);

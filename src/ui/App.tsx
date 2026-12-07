@@ -9,7 +9,7 @@ import type { Channel } from '../metrics/channel';
 import { total } from '../metrics/ad';
 import { makeCostFn, makeRateFn } from '../metrics/margin';
 import { EventLog, syncAll, type Snapshot, type SyncResult } from '../sync/index';
-import type { SheetReader } from '../sync/sources';
+import type { SheetReader, SheetWriter } from '../sync/sources';
 import { mediaRows, monthOptions } from '../views/ads';
 import { DEFAULT_MARGIN_RATES } from '../views/hr';
 import AdsView from './AdsView';
@@ -19,12 +19,13 @@ import { monthLabel, todayJst } from './parts';
 import { fromLog, localStore, type ChangeEntry } from './settings';
 import SettingsView from './SettingsView';
 import ReportView from './ReportView';
+import CrmView from './CrmView';
 
-const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['rep', '外部提出'], ['set', '設定']] as const;
+const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['crm', '顧客管理'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['rep', '外部提出'], ['set', '設定']] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** reader：シートを読む関数。null＝読めない、undefined＝確認中 */
-export default function App({ reader }: { reader?: SheetReader | null }) {
+export default function App({ reader, writer = null }: { reader?: SheetReader | null; writer?: SheetWriter | null }) {
   const store = useRef(new IngestStore()).current;
   const events = useRef(new EventLog()).current;
   const [rev, setRev] = useState(0);
@@ -92,10 +93,11 @@ export default function App({ reader }: { reader?: SheetReader | null }) {
         </label>
       </header>
       <main>
-        <div className="banner">試作版です。取り込んだデータはこのブラウザの中だけで集計し、保存しません（再読み込みで消えます。設定と変更履歴だけはこのブラウザに保存します）。ログインと権限は M0 で付きます。</div>
+        <div className="banner">試作版です。取り込んだデータはこのブラウザの中だけで集計し、保存しません（再読み込みで消えます。設定と変更履歴だけはこのブラウザに保存します。顧客管理タブで保存した内容はCA別シートに書き込みます）。ログインと権限は M0 で付きます。</div>
         {syncErr && <div className="banner er">{syncErr}</div>}
         {tab === 'all' && <CoverView store={store} snapshot={snapshot} m={m} opt={opt} costFn={costFn} rateFn={rateFn} settings={settings} />}
         {tab === 'hr' && <CaViews snapshot={snapshot} m={m} opt={opt} today={today} />}
+        {tab === 'crm' && <CrmView snapshot={snapshot} reader={reader} writer={writer} today={today} refresh={runSync} />}
         {tab === 'ad' && <AdsView store={store} m={m} />}
         {tab === 'imp' && (
           <ImportView store={store} m={m} onIngested={() => setRev(r => r + 1)} log={log} setLog={setLog}

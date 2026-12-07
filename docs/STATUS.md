@@ -1,6 +1,6 @@
 # 開発状況（採用KPI管理システム）
 
-最終更新：2026-12-08（M5 完了時点）。機能を実装したり仕様を変えたりしたら、このファイルを同じコミットで直す。
+最終更新：2026-12-08（顧客管理の進捗更新を追加）。機能を実装したり仕様を変えたりしたら、このファイルを同じコミットで直す。
 
 ## 1. 現在のシステム構成
 
@@ -12,7 +12,7 @@
 | シート同期 | `src/sync/`。CA別シートを許可リストの列だけ読む → 検証 → 出来事（イベント）化。読み込み関数（`SheetReader`）は差し替え式 | サーバー側の定期ジョブ（Google API）→ Postgres |
 | 保存 | なし（ブラウザのメモリ。再読み込みで消える）。設定の変更履歴、外部提出のスナップショットと出力の記録だけ localStorage（`SettingsStore`・`ReportStore` で差し替え式） | Supabase Postgres＋行レベルセキュリティ |
 | 認証・権限 | なし | Google Workspace ログイン（社内ドメイン）、ロール admin / ca / ads |
-| 公開 | Claude のアーティファクト（後内さんだけが開ける非公開ページ）：https://claude.ai/artifact/JcBn77PMeogmFduEooQbFo 。Google Sheets コネクタ（get_values のみ）でCA別シートを読み、downloads 機能で xlsx・PDF を保存する | ホスティングは未決（DESIGN.md 未決事項6） |
+| 公開 | Claude のアーティファクト（後内さんだけが開ける非公開ページ）：https://claude.ai/artifact/JcBn77PMeogmFduEooQbFo 。Google Sheets コネクタ（get_values・update_values）でCA別シートを読み書きし、downloads 機能で xlsx・PDF を保存する | ホスティングは未決（DESIGN.md 未決事項6） |
 
 ### ディレクトリ
 ```
@@ -26,8 +26,8 @@ docs/STATUS.md       このファイル
 src/ingest/          CSV：判定(detect)・解析(parsers)・冪等ストア(store)・整合チェック(checks)・SHA-256・シートの許可リスト(sheet)
 src/metrics/         指標：広告(ad)・人材紹介(hr)・流入元別と粗利(channel)・粗利率の月別上書きと実費(margin)・外部提出の集計と少数セル(report)
 src/report/          外部提出：スナップショット(snapshot)・xlsx・PDF(pdf)
-src/sync/            シート同期：同期元(sources)・読み込み(read)・検証(validate)・出来事(events)・入力漏れ(alerts)・まとめ(index)
-src/views/           画面用データ：広告(ads)・人材紹介(hr)
+src/sync/            シート同期：同期元と書ける列(sources)・読み込み(read)・検証(validate)・出来事(events)・入力漏れ(alerts)・まとめ(index)・書き戻し(write)
+src/views/           画面用データ：広告(ads)・人材紹介(hr)・顧客管理のタブ(crm)
 src/ui/              画面：App（タブ）・各ビュー・設定・プレビュー入口・コネクタ読み込み(mcpReader)
 app/                 Next.js の入口（シート同期なしで表示）
 test/                vitest。架空データのみ
@@ -38,7 +38,7 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 
 ### コマンド
 - `npm install` → `npm test`（vitest）、`npm run typecheck`（tsc）、`npm run build`（Next.js）、`npm run dev`
-- プレビュー：`npm run preview` → `preview-dist/index.html`。アーティファクトの更新は publish_files で slug `8e9507f9-7420-4eab-861e-f190150b229a` に index.html を出す（宣言済みの機能：mcp → Google Sheets / get_values、downloads）
+- プレビュー：`npm run preview` → `preview-dist/index.html`。アーティファクトの更新は publish_files で slug `8e9507f9-7420-4eab-861e-f190150b229a` に index.html を出す（宣言済みの機能：mcp → Google Sheets / get_values・update_values、downloads）
 - 実CSVの回帰テスト：`KPI_FIXTURE_DIR=<CSVのフォルダ> npm test`（実データはリポジトリに入れない）
 
 ### 外部のもの
@@ -58,9 +58,10 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 | M3 | CA別シートの同期（許可リストの列だけ読む）、検証（不正行は取り込まず理由を返す）、列の変化の出来事化（冪等・追記専用）、入力漏れ・期限切れ、表紙（全体KPI・ファネル・CA別・流入元別の決定と粗利）、CA別ビュー、設定（標準手数料率・内定率の分母・粗利率） | `src/sync/*`, `src/views/hr.ts`, `src/ui/HrViews.tsx`, `src/ui/SettingsView.tsx` | sync |
 | M4 | 粗利率の標準と月別上書き（流入元×月）、実費入力、コストの出し方の表示、設定の変更履歴（追記専用・誰が・いつ・前→後）、旧設定の移行、設定画面の下書き＋保存 | `src/metrics/margin.ts`, `src/ui/settings.ts`, `src/ui/SettingsView.tsx` | margin |
 | M5 | 外部提出：月・四半期、流入元別・職種別・決定先求人別、少数セル（1〜4・非表示・補助秘匿）、スナップショット（版と定義を埋め込み、追記専用、再計算は別版）、xlsx（集計・定義）、PDF（A4横）、出力の記録 | `src/metrics/report.ts`, `src/report/*`, `src/ui/ReportView.tsx`, `src/ui/reportPdf.ts`, `src/ui/download.ts` | report |
+| 顧客管理 | ステージ別タブの候補者カード、候補者・選考の進捗更新と選考の追加をCA別シートに書き戻す（行の探し直し・衝突の検出・入力の確認）、自由記入（次回アクション・メモ・次の一手）の表示・編集（集計しない） | `src/sync/write.ts`, `src/views/crm.ts`, `src/ui/CrmView.tsx` | write |
 | 運用 | CA別スプレッドシート3つとひな形の作成、各CAへの共有、既存データの移行（後内3名＋選考1件、木森19名、金本0名） | Google Drive | 元シートと11月の数字が一致することを確認済み |
 
-テスト：57件成功、1件スキップ（実CSVの回帰テスト。`KPI_FIXTURE_DIR` 指定時のみ）。
+テスト：65件成功、1件スキップ（実CSVの回帰テスト。`KPI_FIXTURE_DIR` 指定時のみ）。
 
 ## 3. 未実装機能
 
@@ -71,7 +72,7 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 - **M7 職種コード**：コード表の版管理、AI推定（精度測定のみ）
 - 重複スカウト防止の「企業名：求人名」共有ビュー（未決事項8）
 - Airワーク側の整合チェック（今は Indeed だけ）
-- フェーズB：CA用の入力画面（シート廃止）
+- フェーズB：CA用の入力画面（シート廃止）。今は顧客管理タブからシートに書き戻す形（候補者の追加・氏名・流入元などはシートで入力）
 
 ## 4. 既知の不具合と技術的課題
 
@@ -94,6 +95,10 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 | 15 | PDF の表は画像（文字を選択・検索できない）。決定先求人の名前が長いと「…」で切れる | 先方が数字をコピーできない | xlsx を併せて渡す。必要なら M0 でサーバー側のPDF作成に変える |
 | 16 | 補助秘匿は「列ごとに伏せたセルが1つなら次に小さい値も伏せる」だけ。行方向・複数の提出物の突き合わせによる逆算は防いでいない | 同じ期間で切り口を変えた提出物を並べると推測できる場合がある | 提出時に注意。必要なら規則を強める（要相談） |
 | 17 | 職種別の集計はシートの「重点職種（確定）」列だけを見る。空欄は「未確定」 | 確定コードの入力が進むまで未確定が多い | M7（職種コード）で確定コード→重点職種の対応表から出す |
+| 18 | 顧客管理の書き込みを実シートで試していない（架空のコネクタと、ひな形の写しへの書き込み試験だけ。写しは削除済み） | コネクタの返り値やシートの入力規則で書けない場合がある | 後内さんが自分のシートで1件試す。だめなら `src/ui/mcpReader.ts` の `mcpWriter` を直す |
+| 19 | 書き込みは1セルずつ。途中で失敗すると一部の欄だけ書かれる | 保存のたびに読み直すので画面とシートの食い違いは残らないが、選考の追加で企業名だけ書かれることがありうる（候補者IDは最後に書く） | M0 でDBに移すときにまとめて書く |
+| 20 | 衝突の確認は「変える欄」だけ。読み直しから書き込みまでの間（数秒）の変更は検出できない | 同時に同じ欄を直すと後の方が残る | 運用で十分と判断。必要なら M0 で版番号を持つ |
+| 21 | 顧客管理タブは全CAを選べる（読み書きの可否はGoogleの権限で決まる）。今の公開ページは後内さんだけが開ける | CAに公開ページを共有すると、閲覧権限のある他のCAのシートが見える可能性 | 共有前に各CAのファイルの共有設定を確認。M0 でDB側の権限 |
 
 ## 5. 次回実施すべきタスク
 
@@ -108,6 +113,7 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 - 未決事項6（ホスティング）→ 決まれば M0
 - 未決事項8（企業名：求人名の共有ビュー）
 - 候補者の氏名をDBに入れない扱いでよいか（今は許可リストから外している。DECISIONS.md D-07）
+- 顧客管理：自分のシートで1件保存してみて、シートに正しく入るか（課題18）。CAに公開ページを共有するか（課題21）
 - 外部提出：少数セルの規則（D-27）、決定先求人の企業名を既定で出さないこと（D-28）、四半期が暦の3か月でよいか（D-30）、率・粗利を出さないこと（D-31）
 
 ### 5.3 その後
