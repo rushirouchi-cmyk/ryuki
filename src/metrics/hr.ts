@@ -110,3 +110,24 @@ export function byOwner(cands: Row[], sel: Row[], m: string, opt: HrOptions = {}
   if (other.length) rows.push({ owner: OWNER_OTHER, ...pick(other) });
   return rows;
 }
+
+export interface HrRangeCounts { meet: number; recCount: number; itv: number; offers: number; accepted: number; joins: number; sales: number }
+
+/**
+ * 期間（from〜to、両端を含む 'YYYY-MM-DD'）の件数。週次サマリー用。数え方は hrMetrics と同じで、月の代わりに期間で区切る。
+ * 面談＝初回面談日、推薦＝推薦日、初回面接＝初回面接日、内定＝内定日、承諾＝承諾日、入社＝入社日が期間内。売上は入社の 提示年収×手数料率（空欄は標準）。
+ */
+export function hrRangeCounts(cands: Row[], sel: Row[], from: string, to: string, opt: HrOptions = {}): HrRangeCounts {
+  const std = opt.stdRate ?? 0.35;
+  const inR = (d: unknown) => { const x = ymd(d); return !!x && x >= from && x <= to; };
+  const joins = sel.filter(s => inR(s['入社日']));
+  return {
+    meet: cands.filter(c => inR(c['初回面談日'])).length,
+    recCount: sel.filter(s => inR(s['推薦日'])).length,
+    itv: sel.filter(s => inR(s['初回面接日'])).length,
+    offers: sel.filter(s => inR(s['内定日'])).length,
+    accepted: sel.filter(s => inR(s['承諾日'])).length,
+    joins: joins.length,
+    sales: joins.reduce((a, s) => a + num(s['提示年収(万円)']) * (feeRate(s['手数料率(空欄は標準)']) ?? std), 0),
+  };
+}

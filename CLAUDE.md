@@ -11,6 +11,7 @@
    - データの形・テーブル → **docs/DATA_MODEL.md**
    - 転職者管理シートの列・CA別ファイル → **docs/SHEET_SCHEMA.md**
    - なぜそうなっているか → **docs/DECISIONS.md**（実装中の設計判断。DESIGN.md 2章の続き）
+   - 定期処理（朝の通知・週次サマリー）の動かし方 → **docs/OPERATIONS.md**
 4. `npm install && npm test && npm run typecheck` が通ることを確かめてから始める
 
 判断に迷ったら DESIGN.md の決定事項と DECISIONS.md に従う。**未決事項は勝手に決めず後内さんに聞く。**

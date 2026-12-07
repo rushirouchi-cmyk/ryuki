@@ -3,19 +3,12 @@
  * 本番（Next.js）ではサーバー側の Google API に置き換える。
  */
 import type { SheetReader, SheetWriter } from '../sync/sources';
+import { valuesOf } from '../sync/values';
 
 interface McpNs { callTool(server: string, tool: string, input: unknown): Promise<{ payload?: unknown }> }
 declare global { interface Window { claude?: { use(name: string): Promise<unknown> } } }
 
 export const SHEETS_SERVER = 'Google Sheets';
-
-function valuesOf(p: unknown): string[][] {
-  let x: unknown = p;
-  if (typeof x === 'string') { try { x = JSON.parse(x); } catch { return []; } }
-  const o = x as { values?: unknown; content?: { values?: unknown } } | null;
-  const v = o?.values ?? o?.content?.values ?? [];
-  return Array.isArray(v) ? v.map(r => (Array.isArray(r) ? r.map(c => (c == null ? '' : String(c))) : [])) : [];
-}
 
 /** 使えないときは null */
 export async function mcpReader(): Promise<SheetReader | null> {

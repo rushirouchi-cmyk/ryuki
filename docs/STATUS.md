@@ -1,6 +1,6 @@
 # 開発状況（採用KPI管理システム）
 
-最終更新：2026-12-08（顧客管理で氏名の入力・候補者の追加に対応）。機能を実装したり仕様を変えたりしたら、このファイルを同じコミットで直す。
+最終更新：2026-12-08（M6：定期処理・Driveフォルダの取り込み・入力漏れ通知・週次サマリー）。機能を実装したり仕様を変えたりしたら、このファイルを同じコミットで直す。
 
 ## 1. 現在のシステム構成
 
@@ -12,7 +12,8 @@
 | シート同期 | `src/sync/`。CA別シートを許可リストの列だけ読む → 検証 → 出来事（イベント）化。読み込み関数（`SheetReader`）は差し替え式 | サーバー側の定期ジョブ（Google API）→ Postgres |
 | 保存 | なし（ブラウザのメモリ。再読み込みで消える）。設定の変更履歴、外部提出のスナップショットと出力の記録だけ localStorage（`SettingsStore`・`ReportStore` で差し替え式） | Supabase Postgres＋行レベルセキュリティ |
 | 認証・権限 | なし | Google Workspace ログイン（社内ドメイン）、ロール admin / ca / ads |
-| 公開 | Claude のアーティファクト（後内さんだけが開ける非公開ページ）：https://claude.ai/artifact/JcBn77PMeogmFduEooQbFo 。Google Sheets コネクタ（get_values・update_values）でCA別シートを読み書きし、downloads 機能で xlsx・PDF を保存する | ホスティングは未決（DESIGN.md 未決事項6） |
+| 公開 | Claude のアーティファクト（後内さんだけが開ける非公開ページ）：https://claude.ai/artifact/JcBn77PMeogmFduEooQbFo 。Google Sheets コネクタ（get_values・update_values）でCA別シートを読み書きし、Google Drive コネクタ（search_files・download_file_content）でCSV置き場のフォルダを読み、downloads 機能で xlsx・PDF を保存する |
+| 定期処理 | Claude の定期タスク「採用KPI 朝の通知」（平日 7:49 JST）が `npm run job` を動かし、Gmail に下書きを作る（docs/OPERATIONS.md） | サーバーの定期ジョブ | ホスティングは未決（DESIGN.md 未決事項6） |
 
 ### ディレクトリ
 ```
@@ -22,23 +23,26 @@ docs/SPEC.md         確定済みの仕様（取り込み・同期・イベン�
 docs/DATA_MODEL.md   データベース構造（予定）と、今のメモリ上の型との対応
 docs/SHEET_SCHEMA.md 転職者管理シートの列とCA別ファイルの運用
 docs/DECISIONS.md    過去の重要な設計判断とその理由
+docs/OPERATIONS.md   定期処理の運用手順
 docs/STATUS.md       このファイル
-src/ingest/          CSV：判定(detect)・解析(parsers)・冪等ストア(store)・整合チェック(checks)・SHA-256・シートの許可リスト(sheet)
+src/ingest/          CSV：まとめて取り込み(files)・判定(detect)・解析(parsers)・冪等ストア(store)・整合チェック(checks)・SHA-256・シートの許可リスト(sheet)
 src/metrics/         指標：広告(ad)・人材紹介(hr)・流入元別と粗利(channel)・粗利率の月別上書きと実費(margin)・外部提出の集計と少数セル(report)
+src/jobs/            定期処理（M6）：宛先とフォルダ(config)・メール文面(mail)・コマンド(cli)
 src/report/          外部提出：スナップショット(snapshot)・xlsx・PDF(pdf)
 src/sync/            シート同期：同期元と書ける列(sources)・読み込み(read)・検証(validate)・出来事(events)・入力漏れ(alerts)・まとめ(index)・書き戻し(write)
 src/views/           画面用データ：広告(ads)・人材紹介(hr)・顧客管理のタブ(crm)
-src/ui/              画面：App（タブ）・各ビュー・設定・プレビュー入口・コネクタ読み込み(mcpReader)
+src/ui/              画面：App（タブ）・各ビュー・設定・プレビュー入口・コネクタ読み込み(mcpReader・mcpDrive)
 app/                 Next.js の入口（シート同期なしで表示）
 test/                vitest。架空データのみ
 prototype/           旧版（単一HTML）。計算の参照元。変更しない
-scripts/             プレビュー作成
+scripts/             プレビュー作成・定期処理の実行(run-job)
 docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, prompts/ は別プロジェクト（採用代行エージェント RPO）のもの。KPIシステムとは混ぜない
 ```
 
 ### コマンド
 - `npm install` → `npm test`（vitest）、`npm run typecheck`（tsc）、`npm run build`（Next.js）、`npm run dev`
-- プレビュー：`npm run preview` → `preview-dist/index.html`。アーティファクトの更新は publish_files で slug `8e9507f9-7420-4eab-861e-f190150b229a` に index.html を出す（宣言済みの機能：mcp → Google Sheets / get_values・update_values、downloads）
+- プレビュー：`npm run preview` → `preview-dist/index.html`。アーティファクトの更新は publish_files で slug `8e9507f9-7420-4eab-861e-f190150b229a` に index.html を出す（宣言済みの機能：mcp → Google Sheets / get_values・update_values、Google Drive / search_files・download_file_content、downloads）
+- 定期処理：`npm run job -- plan <フォルダ>`、`npm run job -- run <フォルダ> [--today YYYY-MM-DD]`（docs/OPERATIONS.md）
 - 実CSVの回帰テスト：`KPI_FIXTURE_DIR=<CSVのフォルダ> npm test`（実データはリポジトリに入れない）
 
 ### 外部のもの
@@ -47,6 +51,8 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
   - 「転職者管理シート（CA用ひな形）」：候補者データなしのひな形。CAを増やすときに複製する
   - 「転職者管理シート（新設計・試作）」：2026-12-08 時点の控え。今後は入力しない（変更もしない）
   - 「転職者管理シート」：旧版の画面が読んでいた元のシート
+- Google Drive「採用KPI_CSV取り込み」フォルダ：広告CSVの置き場（`src/jobs/config.ts`）
+- Claude の定期タスク「採用KPI 朝の通知」：claude.ai のスケジュールに登録
 - GitHub：rushirouchi-cmyk/ryuki、作業ブランチ `claude/funny-shannon-9feesp`
 
 ## 2. 実装済み機能
@@ -59,16 +65,17 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 | M4 | 粗利率の標準と月別上書き（流入元×月）、実費入力、コストの出し方の表示、設定の変更履歴（追記専用・誰が・いつ・前→後）、旧設定の移行、設定画面の下書き＋保存 | `src/metrics/margin.ts`, `src/ui/settings.ts`, `src/ui/SettingsView.tsx` | margin |
 | M5 | 外部提出：月・四半期、流入元別・職種別・決定先求人別、少数セル（1〜4・非表示・補助秘匿）、スナップショット（版と定義を埋め込み、追記専用、再計算は別版）、xlsx（集計・定義）、PDF（A4横）、出力の記録 | `src/metrics/report.ts`, `src/report/*`, `src/ui/ReportView.tsx`, `src/ui/reportPdf.ts`, `src/ui/download.ts` | report |
 | 顧客管理 | ステージ別タブの候補者カード、氏名・IDでの検索、候補者の追加（氏名・流入元など、空きIDの利用、同名の確認）、候補者・選考の進捗更新と選考の追加をCA別シートに書き戻す（行の探し直し・衝突の検出・入力の確認）、氏名と自由記入の表示・編集（集計しない） | `src/sync/write.ts`, `src/views/crm.ts`, `src/ui/CrmView.tsx` | write |
+| M6 | 定期処理（Claude の定期タスク）：Driveフォルダの CSV・ZIP 取り込み、平日朝の入力漏れ・期限切れ通知（各CA本人分・管理者は全員分＋同期・取り込みの問題）、月曜の週次サマリー（先週・今月）。Gmail の下書きにする。ページを開いたときの Driveフォルダ読み込み | `src/jobs/*`, `src/ingest/files.ts`, `src/ui/mcpDrive.ts`, `scripts/run-job.mjs` | jobs |
 | 運用 | CA別スプレッドシート3つとひな形の作成、各CAへの共有、既存データの移行（後内3名＋選考1件、木森19名、金本0名） | Google Drive | 元シートと11月の数字が一致することを確認済み |
 
-テスト：69件成功、1件スキップ（実CSVの回帰テスト。`KPI_FIXTURE_DIR` 指定時のみ）。
+テスト：76件成功、1件スキップ（実CSVの回帰テスト。`KPI_FIXTURE_DIR` 指定時のみ）。
 
 ## 3. 未実装機能
 
 - **M0 土台**：Supabase、Google ログイン（社内ドメイン）、ロールと行レベルセキュリティ、操作履歴（audit_log）、サーバー側のシート同期ジョブ、取り込み結果・イベント・設定の保存。未決事項6（ホスティングの契約主体と費用上限）待ち
 - **M4 の残り**：返戻金（未決事項3）、人件費（未決事項1）。決まるまで画面に「未対応」と出している
 - **M5 の残り**：管理者だけに絞る権限（M0）、スナップショットのDB保存（M0）、職種別は M7（職種コード）の確定コードが入るまで「重点職種（確定）」の列だけ
-- **M6 運用**：Drive フォルダ監視の自動取り込み、入力漏れの通知（担当CA・管理者）、月曜の週次サマリーメール
+- **M6 の残り**：自動送信（今は下書き。D-41）、ページの設定を使った計算（M0。D-43）、サーバーの定期ジョブへの移行（ホスティング決定後）
 - **M7 職種コード**：コード表の版管理、AI推定（精度測定のみ）
 - 重複スカウト防止の「企業名：求人名」共有ビュー（未決事項8）
 - Airワーク側の整合チェック（今は Indeed だけ）
@@ -79,7 +86,7 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 | # | 内容 | 影響 | 対応方針 |
 | --- | --- | --- | --- |
 | 1 | 実CSVでの回帰テスト（旧 test.js の期待値 表示21019・クリック1884・応募31・費用42000）を一度も実行していない。実CSVが手元にない | 旧版と数字が一致する保証が架空データでの一致確認だけ | 後内さんに実CSVで画面を確認してもらう。`KPI_FIXTURE_DIR` で実行 |
-| 2 | プレビューの Google Sheets コネクタ読み込みを、実シートで動かしていない（架空のコネクタで確認）。返り値の形を `{values}` / `{content:{values}}` / 文字列JSON の3通りで受けている | 実際の返り値が違うと読み込めない | 後内さんがページを開いて確認。だめなら `src/ui/mcpReader.ts` の `valuesOf` を直す |
+| 2 | プレビューの Google Sheets コネクタ読み込みを、実シートで動かしていない（架空のコネクタで確認）。返り値の形を `{values}` / `{content:{values}}` / 文字列JSON の3通りで受けている | 実際の返り値が違うと読み込めない | 後内さんがページを開いて確認。だめなら `src/sync/values.ts` の `valuesOf` を直す |
 | 3 | データを保存しない（取り込み・同期結果・イベントログはメモリだけ） | 再読み込みで消える。イベントの履歴が貯まらない | M0 で DB に保存 |
 | 4 | 選考の鍵が「候補者ID＋企業名＋求人名」 | 企業名・求人名を書き換えると別の選考として扱われ、イベントが新規扱いになる | 選考IDの列をシートに足すか、フェーズBの入力画面で解決（要相談） |
 | 5 | Indeed 日次の重なりは「日付ごとに各項目の大きい方」を採る（旧版と同じ） | 値が小さく訂正された再出力を入れても下がらない | DB化の際、ファイル種別（日次レポート／費用レポート）ごとに上書きする方式を検討 |
@@ -99,13 +106,18 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 | 19 | 書き込みは1セルずつ。途中で失敗すると一部の欄だけ書かれる | 保存のたびに読み直すので画面とシートの食い違いは残らないが、選考の追加で企業名だけ書かれることがありうる（候補者IDは最後に書く） | M0 でDBに移すときにまとめて書く |
 | 20 | 衝突の確認は「変える欄」だけ。読み直しから書き込みまでの間（数秒）の変更は検出できない | 同時に同じ欄を直すと後の方が残る | 運用で十分と判断。必要なら M0 で版番号を持つ |
 | 21 | 顧客管理タブは全CAを選べる（読み書きの可否はGoogleの権限で決まる）。今の公開ページは後内さんだけが開ける | CAに公開ページを共有すると、閲覧権限のある他のCAのシートが見える可能性 | 共有前に各CAのファイルの共有設定を確認。M0 でDB側の権限 |
+| 22 | Drive コネクタの応答の形（ページ側の search_files・download_file_content）を実物で確かめていない。`src/ui/mcpDrive.ts` で何通りかの形を受ける | 実際の形が違うとページで Drive を読めない（ドロップでは取り込める） | 後内さんがページを開いて確認。だめなら `driveFilesOf`・`bytesOf` を直す |
+| 23 | CSV は UTF-8 として読む（ドロップ・Drive・定期処理とも） | Shift_JIS・UTF-16 の出力だと文字化けして「種類を判定できない」になる | 実CSVで確認（課題1）。必要なら文字コード判定を足す |
+| 24 | 定期処理は毎回フォルダ全体を落とす | ファイルが増えると時間がかかる | 古いファイルはサブフォルダ（読まない）に移す運用。M0 で取り込み済みを記録 |
+| 25 | 定期処理の初回実行を確かめていない | 下書きができない・宛先違いの可能性 | 初回（次の平日朝）の下書きを後内さんが確認 |
 
 ## 5. 次回実施すべきタスク
 
-### 5.1 M4・M5 の確認（後内さんに見せる）
+### 5.1 M4・M5・M6 の確認（後内さんに見せる）
 - M4：設定画面で月別の率・実費を入れ、全体進捗の「流入元別の決定と粗利」で粗利と「コストの出し方」が変わること
 - M5：外部提出タブで条件を選び、スナップショットを作って xlsx・PDF を保存できること。少数の伏せ方（1〜4・非表示）と決定先求人の企業名の扱い（既定は求人名だけ）でよいか
-- 旧版との差：旧版に外部提出はない（新機能）。数字は全体進捗と同じ定義（`hrMetrics`）を月ごとに合計している
+- M6：次の平日朝に Gmail の下書き（各CA・管理者・月曜は週次サマリー）ができているか。Driveフォルダに CSV を置いてページを開くと取り込まれるか（課題22・25）
+- 旧版との差：旧版に外部提出・定期処理はない（新機能）。数字は全体進捗と同じ定義（`hrMetrics`）を月ごとに合計している
 
 ### 5.2 後内さんに確認すること
 - 実CSVで広告運用ビューの数字が旧版と合うか（課題1）
@@ -116,4 +128,4 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 - 外部提出：少数セルの規則（D-27）、決定先求人の企業名を既定で出さないこと（D-28）、四半期が暦の3か月でよいか（D-30）、率・粗利を出さないこと（D-31）
 
 ### 5.3 その後
-M0（ホスティング決定後）→ M6 → M7。M0 では設定の変更履歴・外部提出のスナップショットと出力の記録を DB に移し（`SettingsStore`・`ReportStore` を差し替える）、外部提出を管理者だけに絞る。各M終了時に、旧版との差分と数字の一致確認の結果を後内さんに見せる。
+M0（ホスティング決定後）→ M7。M0 では定期処理もサーバーの定期ジョブに移し、設定をDBから読む。M0 では設定の変更履歴・外部提出のスナップショットと出力の記録を DB に移し（`SettingsStore`・`ReportStore` を差し替える）、外部提出を管理者だけに絞る。各M終了時に、旧版との差分と数字の一致確認の結果を後内さんに見せる。

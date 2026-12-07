@@ -1,10 +1,10 @@
 /** 取り込み（CSV）とシート同期 */
-import JSZip from 'jszip';
 import { useState, type DragEvent } from 'react';
 import { runChecks, type CheckLevel } from '../ingest/checks';
 import type { FileKind } from '../ingest/detect';
-import type { IngestResult, IngestStore } from '../ingest/store';
-import { rangeFromName, type Period } from '../ingest/util';
+import type { IngestStore } from '../ingest/store';
+import { ingestFiles, type LogLine } from '../ingest/files';
+import type { Period } from '../ingest/util';
 import type { SyncResult } from '../sync/index';
 import type { StageEvent } from '../sync/events';
 import { f0, monthLabel, NA, Table, Tag } from './parts';
@@ -19,11 +19,13 @@ const EVENT_LABEL: Record<StageEvent['type'], string> = {
   proposed: '提案', recommended: '推薦', first_interview: '初回面接', offer: '内定', accepted: '承諾', joined: '入社', stage: 'ステージ',
 };
 
-export interface LogLine { name: string; result: IngestResult }
+export type { LogLine };
 
-export default function ImportView({ store, m, onIngested, log, setLog, canSync, syncing, onSync, sync, events }: {
+export interface DriveState { canDrive: boolean | null; loading: boolean; at: string; error: string; files: number; onLoad: () => void; folderName: string; folderUrl: string }
+
+export default function ImportView({ store, m, onIngested, log, setLog, canSync, syncing, onSync, sync, events, drive }: {
   store: IngestStore; m: string; onIngested: () => void; log: LogLine[]; setLog: (f: (l: LogLine[]) => LogLine[]) => void;
-  canSync: boolean | null; syncing: boolean; onSync: () => void; sync: SyncResult | null; events: StageEvent[];
+  canSync: boolean | null; syncing: boolean; onSync: () => void; sync: SyncResult | null; events: StageEvent[]; drive: DriveState;
 }) {
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,21 +35,7 @@ export default function ImportView({ store, m, onIngested, log, setLog, canSync,
   async function addFiles(files: File[]) {
     setBusy(true);
     const manual: Period | undefined = from && to ? { from, to } : undefined;
-    const lines: LogLine[] = [];
-    const one = (name: string, text: string, outer?: string) => {
-      const p = rangeFromName(name) ?? (outer ? rangeFromName(outer) : null) ?? manual;
-      lines.push({ name, result: store.ingest(name, text, p ?? undefined) });
-    };
-    for (const f of files) {
-      try {
-        if (/\.zip$/i.test(f.name)) {
-          const z = await JSZip.loadAsync(await f.arrayBuffer());
-          for (const e of Object.values(z.files)) if (!e.dir && /\.csv$/i.test(e.name)) one(e.name, await e.async('string'), f.name);
-        } else one(f.name, await f.text());
-      } catch {
-        lines.push({ name: f.name, result: { status: 'rejected', reason: 'ファイルを読めませんでした' } });
-      }
-    }
+    const lines = await ingestFiles(store, files.map(f => ({ name: f.name, data: () => f.arrayBuffer() })), manual);
     setLog(l => [...lines, ...l]);
     onIngested();
     setBusy(false);
@@ -92,6 +80,14 @@ export default function ImportView({ store, m, onIngested, log, setLog, canSync,
       )}
 
       <h2>求人広告：CSVの取り込み</h2>
+      <div className="row">
+        <button className="btn" disabled={!drive.canDrive || drive.loading} onClick={drive.onLoad}>{drive.loading ? '読み込み中…' : 'Driveフォルダから読み込む'}</button>
+        <a href={drive.folderUrl} target="_blank" rel="noreferrer">「{drive.folderName}」を開く</a>
+        {drive.at && <span className="mut">最終読み込み {drive.at}（{drive.files}ファイル）</span>}
+      </div>
+      {drive.error && <p className="note">{drive.error}</p>}
+      {drive.canDrive === false && <p className="note">この画面からは Google Drive を読めません（Claudeのアーティファクトとして開き、Google Drive コネクタを許可すると、開いたときに自動で読みます）。下にドロップしても取り込めます。</p>}
+      <p className="note">Indeed・Airワークから落としたCSV（ZIPのままでも可）をこのフォルダに置くと、ページを開いたときと平日朝の定期処理で読みます。読んだファイルは移動しません（同じ中身は二重に数えません）。</p>
       <label className={'drop' + (drag ? ' on' : '')} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
         <input type="file" multiple accept=".csv,.zip" hidden onChange={e => { void addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
         <b>CSV または ZIP をここにドロップ</b>（クリックで選択）

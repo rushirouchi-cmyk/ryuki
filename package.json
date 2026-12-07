@@ -11,7 +11,8 @@
     "typecheck": "tsc",
     "dev": "next dev",
     "build": "next build",
-    "preview": "node scripts/build-preview.mjs"
+    "preview": "node scripts/build-preview.mjs",
+    "job": "node scripts/run-job.mjs"
   },
   "repository": {
     "type": "git",

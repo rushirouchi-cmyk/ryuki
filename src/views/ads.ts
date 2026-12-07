@@ -84,3 +84,12 @@ export function airPeriodReport(s: IngestStore): { period: string; rows: TotalsR
 
 export const airApplicantCount = (s: IngestStore, m: string) =>
   [...s.airApplicants.values()].filter(a => month(a.date) === m).length;
+
+/** Indeed 日次のうち from〜to（両端を含む）の行。週次サマリー用 */
+export function indeedRangeRows(s: IngestStore, from: string, to: string) {
+  return [...s.indeedDaily.values()].filter(r => r.date >= from && r.date <= to);
+}
+/** 取り込んだ Indeed 日次の最終日（なければ空） */
+export function indeedLastDate(s: IngestStore): string {
+  return [...s.indeedDaily.keys()].sort().pop() ?? '';
+}

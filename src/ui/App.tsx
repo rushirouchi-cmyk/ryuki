@@ -15,6 +15,9 @@ import { DEFAULT_MARGIN_RATES } from '../views/hr';
 import AdsView from './AdsView';
 import { CaViews, CoverView } from './HrViews';
 import ImportView, { type LogLine } from './ImportView';
+import { ingestFiles } from '../ingest/files';
+import { DRIVE_FOLDER } from '../jobs/config';
+import type { DriveFolder } from './mcpDrive';
 import { monthLabel, todayJst } from './parts';
 import { fromLog, localStore, type ChangeEntry } from './settings';
 import SettingsView from './SettingsView';
@@ -25,7 +28,8 @@ const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['crm', '顧客�
 type Tab = (typeof TABS)[number][0];
 
 /** reader：シートを読む関数。null＝読めない、undefined＝確認中 */
-export default function App({ reader, writer = null }: { reader?: SheetReader | null; writer?: SheetWriter | null }) {
+/** drive：CSV置き場のフォルダを読む（M6）。null＝読めない、undefined＝確認中 */
+export default function App({ reader, writer = null, drive }: { reader?: SheetReader | null; writer?: SheetWriter | null; drive?: DriveFolder | null }) {
   const store = useRef(new IngestStore()).current;
   const events = useRef(new EventLog()).current;
   const [rev, setRev] = useState(0);
@@ -72,6 +76,25 @@ export default function App({ reader, writer = null }: { reader?: SheetReader | 
       setSyncing(false);
     }
   }
+  const [driveSt, setDriveSt] = useState({ loading: false, at: '', error: '', files: 0 });
+  async function loadDrive() {
+    if (!drive) return;
+    setDriveSt(d => ({ ...d, loading: true, error: '' }));
+    try {
+      const fs = await drive.list();
+      const lines = await ingestFiles(store, fs.map(f => ({ name: f.name, data: () => drive.fetch(f.id) })));
+      setLog(l => [...lines, ...l]);
+      setRev(r => r + 1);
+      setDriveSt({ loading: false, at: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '), error: fs.length ? '' : 'フォルダにCSV・ZIPがありません。', files: fs.length });
+    } catch (e) {
+      setDriveSt(d => ({ ...d, loading: false, error: 'Driveフォルダを読めませんでした（Google Drive コネクタの許可を確認してください）。' + (e instanceof Error && e.message.startsWith('ファイル') ? e.message : '') }));
+    }
+  }
+  const autoDrive = useRef(false);
+  useEffect(() => {
+    if (drive && !autoDrive.current) { autoDrive.current = true; void loadDrive(); }
+  }, [drive]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // 開いたときに一度だけ自動で読む
   const auto = useRef(false);
   useEffect(() => {
@@ -101,7 +124,8 @@ export default function App({ reader, writer = null }: { reader?: SheetReader | 
         {tab === 'ad' && <AdsView store={store} m={m} />}
         {tab === 'imp' && (
           <ImportView store={store} m={m} onIngested={() => setRev(r => r + 1)} log={log} setLog={setLog}
-            canSync={reader === undefined ? null : !!reader} syncing={syncing} onSync={() => void runSync()} sync={sync} events={events.events} />
+            canSync={reader === undefined ? null : !!reader} syncing={syncing} onSync={() => void runSync()} sync={sync} events={events.events}
+            drive={{ ...driveSt, canDrive: drive === undefined ? null : !!drive, onLoad: () => void loadDrive(), folderName: DRIVE_FOLDER.name, folderUrl: `https://drive.google.com/drive/folders/${DRIVE_FOLDER.id}` }} />
         )}
         {tab === 'rep' && <ReportView snapshot={snapshot} opt={opt} months={monthsAsc} m={m} />}
         {tab === 'set' && <SettingsView s={settings} months={monthsAsc} append={appendSettings} />}
