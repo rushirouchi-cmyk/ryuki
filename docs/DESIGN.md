@@ -91,6 +91,7 @@
 - 週は月曜始まり。Airワーク広告の期間集計は月次合計に入れない。
 
 ## 5. データモデル（概要）
+列まで含めた最新の構造は docs/DATA_MODEL.md（こちらは要約）。
 - `candidates`（id, ca_id, first_touch_channel, converting_channel, source_application_id, first_meeting_date, status, next_contact_date, …）。メモ・連絡先は持たない。
 - `stage_events`（candidate_id, selection_id, type, occurred_at, entered_by）。
 - `selections`（candidate_id, client_id, job_code, stage, offer_salary, fee_rate, join_date, …）。
@@ -101,6 +102,7 @@
 - `ingest_files`（hash, kind, period, row_count, status）、`report_snapshots`（period, definition_version, payload, created_by）、`audit_log`。
 
 ## 6. ロードマップと完了条件
+進捗（どこまでできたか）と次のタスクは docs/STATUS.md、実装中の設計判断は docs/DECISIONS.md。
 - M0 土台：Supabase・Next.js・Googleログイン（ドメイン限定）・ロールとRLS。完了条件＝CAのアカウントで他CAの候補者がSQLでも取れないことをテストで示す。
 - M1 取り込み：旧版の解析ロジックをTypeScriptへ移植。旧 test.js の期待値（実CSVの合計）と一致。重複取り込みで数字が変わらない。
 - M2 広告運用ビュー：旧版と同じ数字。整合チェック表示。

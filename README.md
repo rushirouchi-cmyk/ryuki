@@ -9,7 +9,11 @@
 
 ## 採用KPI管理システム
 
-- 設計書：[docs/DESIGN.md](docs/DESIGN.md)、管理シートの列：[docs/SHEET_SCHEMA.md](docs/SHEET_SCHEMA.md)
+- 作業の始め方とルール：[CLAUDE.md](CLAUDE.md)
+- 開発状況・次のタスク：[docs/STATUS.md](docs/STATUS.md)
+- 目的・要件・決定事項・指標定義・未決事項：[docs/DESIGN.md](docs/DESIGN.md)
+- 確定済みの仕様：[docs/SPEC.md](docs/SPEC.md)、データベース構造：[docs/DATA_MODEL.md](docs/DATA_MODEL.md)
+- 管理シートの列：[docs/SHEET_SCHEMA.md](docs/SHEET_SCHEMA.md)、設計判断の記録：[docs/DECISIONS.md](docs/DECISIONS.md)
 - `src/ingest/`：CSVの判定・解析、冪等な取り込み、管理シートの許可リスト
 - `src/metrics/`：指標の定義（ここ以外に計算式を書かない）
 - `src/sync/`：CA別シートの読み込み・検証・出来事（イベント）化・入力漏れ
