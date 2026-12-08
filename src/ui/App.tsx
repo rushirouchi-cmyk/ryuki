@@ -25,13 +25,16 @@ import ReportView from './ReportView';
 import CrmView from './CrmView';
 import JobCodeView from './JobCodeView';
 import { localCodeTableLog, type CodeTableVersion } from './codeTableLog';
+import type { AskJson } from './aiSample';
+import { aiRunLog, type AiRun } from './aiRunLog';
 
 const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['crm', '顧客管理'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['rep', '外部提出'], ['job', '職種コード'], ['set', '設定']] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** reader：シートを読む関数。null＝読めない、undefined＝確認中 */
 /** drive：CSV置き場のフォルダを読む（M6）。null＝読めない、undefined＝確認中 */
-export default function App({ reader, writer = null, drive }: { reader?: SheetReader | null; writer?: SheetWriter | null; drive?: DriveFolder | null }) {
+/** ask：AI推定で Claude に聞く関数（M7）。null＝使えない、undefined＝確認中 */
+export default function App({ reader, writer = null, drive, ask }: { reader?: SheetReader | null; writer?: SheetWriter | null; drive?: DriveFolder | null; ask?: AskJson | null }) {
   const store = useRef(new IngestStore()).current;
   const events = useRef(new EventLog()).current;
   const [rev, setRev] = useState(0);
@@ -43,6 +46,7 @@ export default function App({ reader, writer = null, drive }: { reader?: SheetRe
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [sync, setSync] = useState<SyncResult | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [aiRuns, setAiRuns] = useState<AiRun[]>(() => aiRunLog.load());
   const [codeHist, setCodeHist] = useState<CodeTableVersion[]>(() => localCodeTableLog.load());
   const [syncErr, setSyncErr] = useState('');
   const today = todayJst();
@@ -132,7 +136,7 @@ export default function App({ reader, writer = null, drive }: { reader?: SheetRe
             drive={{ ...driveSt, canDrive: drive === undefined ? null : !!drive, onLoad: () => void loadDrive(), folderName: DRIVE_FOLDER.name, folderUrl: `https://drive.google.com/drive/folders/${DRIVE_FOLDER.id}` }} />
         )}
         {tab === 'rep' && <ReportView snapshot={snapshot} opt={opt} months={monthsAsc} m={m} codeTable={sync?.codeTable} />}
-        {tab === 'job' && <JobCodeView sync={sync} history={codeHist} />}
+        {tab === 'job' && <JobCodeView sync={sync} history={codeHist} ask={ask} aiRuns={aiRuns} onAiRun={r => setAiRuns([...aiRunLog.append(r)])} />}
         {tab === 'set' && <SettingsView s={settings} months={monthsAsc} append={appendSettings} />}
       </main>
     </>

@@ -29,7 +29,7 @@
 | `job_code_assignments` | candidate_id, kind（provisional / ai / confirmed）, rank（主・副1・副2）, code, confidence, assigned_by, assigned_at |
 | `focus_job_map` | code, focus_job（施工管理、生産技術、設備保全、プラントエンジニア、サービスエンジニア、営業、不動産、専門（重点外）、その他） |
 
-今（M0前）：コード表は同期のたびに CA別ファイルの職種コードタブから読み、`CodeTable`（version, entries[code, major, minor, focus, note]）としてメモリに置く。版の履歴（`CodeTableVersion`＝CodeTable＋seenAt）はこのブラウザの localStorage（`saiyo-kpi-codetable-log-v1`）に追記する。仮コード・確定コードは候補者の行の列（仮コード（主）、確定コード（主）・（副1）・（副2））のまま。`job_code_assignments` の ai は未実装。外部提出のスナップショットに `codeTableVersion` を持つ。
+今（M0前）：コード表は同期のたびに CA別ファイルの職種コードタブから読み、`CodeTable`（version, entries[code, major, minor, focus, note]）としてメモリに置く。版の履歴（`CodeTableVersion`＝CodeTable＋seenAt）はこのブラウザの localStorage（`saiyo-kpi-codetable-log-v1`）に追記する。仮コード・確定コードは候補者の行の列（仮コード（主）、確定コード（主）・（副1）・（副2））のまま。AI推定の結果（`AiRun`＝at, codeTableVersion, sent, estimates[id, code, confidence], invalid, blank, failedBatches）はこのブラウザの localStorage（`saiyo-kpi-ai-runs-v1`、直近20回）に追記する。M0 で `job_code_assignments`（kind=ai）に移す。外部提出のスナップショットに `codeTableVersion` を持つ。
 
 ### 求人広告
 | テーブル | 主な列 | 備考 |
