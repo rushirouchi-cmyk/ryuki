@@ -9,6 +9,7 @@ import {
   type ColKey, type Dimension, type MaskedRow, type Period,
 } from '../metrics/report';
 import type { HrOptions } from '../metrics/hr';
+import type { CodeTable } from '../metrics/jobcode';
 import type { Row } from '../ingest/util';
 
 export interface ReportSnapshot {
@@ -18,6 +19,8 @@ export interface ReportSnapshot {
   dimension: Dimension; dimensionLabel: string;
   showCompany: boolean;
   definitionVersion: string; definitions: string[];
+  /** 職種別で使った職種コード表の版（コード表がなかったときは「シートの重点職種列」）。v1 のスナップショットにはない */
+  codeTableVersion?: string;
   settings: { stdRate: number; offerDenom: string };
   columns: { key: ColKey; label: string }[];
   rows: MaskedRow[]; total: MaskedRow;
@@ -31,13 +34,13 @@ export interface ExportRecord { at: string; by: string; snapshotId: string; form
 
 export interface BuildInput {
   cands: Row[]; sel: Row[]; period: Period; dimension: Dimension; showCompany: boolean;
-  opt: Required<HrOptions>; by: string; at: string; seq: number; supersedes?: string;
+  opt: Required<HrOptions>; by: string; at: string; seq: number; supersedes?: string; codeTable?: CodeTable;
 }
 
 /** スナップショットの中身を作る（保存はしない） */
 export function buildSnapshot(i: BuildInput): ReportSnapshot {
   const cols = COLUMNS[i.dimension];
-  const { rows, total } = maskRows(reportRows(i.cands, i.sel, i.period, i.dimension, i.opt, { showCompany: i.showCompany }), cols);
+  const { rows, total } = maskRows(reportRows(i.cands, i.sel, i.period, i.dimension, i.opt, { showCompany: i.showCompany, codeTable: i.codeTable }), cols);
   return {
     id: `R-${i.at.slice(0, 10).replace(/-/g, '')}-${String(i.seq).padStart(3, '0')}`,
     createdAt: i.at, createdBy: i.by,
@@ -45,6 +48,7 @@ export function buildSnapshot(i: BuildInput): ReportSnapshot {
     dimension: i.dimension, dimensionLabel: DIMENSION_LABEL[i.dimension],
     showCompany: i.dimension === 'placement' && i.showCompany,
     definitionVersion: DEFINITION_VERSION, definitions: [...DEFINITIONS],
+    ...(i.dimension === 'job' ? { codeTableVersion: i.codeTable?.version ?? 'シートの重点職種（確定）列' } : {}),
     settings: { stdRate: i.opt.stdRate, offerDenom: i.opt.offerDenom },
     columns: cols.map(key => ({ key, label: COL_LABEL[key] })),
     rows, total,
@@ -63,7 +67,7 @@ export function diffCells(a: ReportSnapshot, b: ReportSnapshot): number {
   const x = cell(a), y = cell(b);
   let n = 0;
   for (const k of new Set([...x.keys(), ...y.keys()])) if (x.get(k) !== y.get(k)) n++;
-  return n + (a.definitionVersion !== b.definitionVersion ? 1 : 0);
+  return n + (a.definitionVersion !== b.definitionVersion ? 1 : 0) + ((a.codeTableVersion ?? '') !== (b.codeTableVersion ?? '') ? 1 : 0);
 }
 
 /** 表の文字列（xlsx・PDF・画面で共通） */
@@ -82,6 +86,7 @@ export function metaLines(s: ReportSnapshot): [string, string][] {
     ['期間', s.periodLabel],
     ['切り口', s.dimensionLabel + (s.dimension === 'placement' ? (s.showCompany ? '（企業名あり）' : '（求人名のみ）') : '')],
     ['定義の版', s.definitionVersion],
+    ...(s.codeTableVersion ? [['職種コード表の版', s.codeTableVersion] as [string, string]] : []),
     ['標準手数料率', Math.round(s.settings.stdRate * 1000) / 10 + '%'],
     ['対象データ', `候補者 ${s.source.candidates}人・選考 ${s.source.selections}件`],
   ];

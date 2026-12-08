@@ -10,7 +10,7 @@ import path from 'node:path';
 import { ingestFiles } from '../ingest/files';
 import { IngestStore } from '../ingest/store';
 import { EventLog, syncAll } from '../sync/index';
-import { CANDIDATE_RANGES, SELECTION_RANGES, SOURCES } from '../sync/sources';
+import { CANDIDATE_RANGES, CODE_TABLE_RANGE, SELECTION_RANGES, SOURCES } from '../sync/sources';
 import { valuesOf } from '../sync/values';
 import { DRIVE_FOLDER } from './config';
 import { dailyDrafts, isMonday, weeklyDraft, type RejectedFile } from './mail';
@@ -19,7 +19,7 @@ interface PlanItem { file: string; ca: string; spreadsheetId: string; range: str
 
 export function plan(): { driveFolder: typeof DRIVE_FOLDER; sheets: PlanItem[]; csvDir: string } {
   const sheets: PlanItem[] = [];
-  for (const s of SOURCES) for (const range of [...CANDIDATE_RANGES, ...SELECTION_RANGES])
+  for (const s of SOURCES) for (const range of [...CANDIDATE_RANGES, ...SELECTION_RANGES, CODE_TABLE_RANGE])
     sheets.push({ file: `sheets/${String(sheets.length).padStart(2, '0')}.json`, ca: s.ca, spreadsheetId: s.spreadsheetId, range });
   return { driveFolder: DRIVE_FOLDER, sheets, csvDir: 'csv' };
 }

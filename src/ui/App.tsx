@@ -23,8 +23,10 @@ import { fromLog, localStore, type ChangeEntry } from './settings';
 import SettingsView from './SettingsView';
 import ReportView from './ReportView';
 import CrmView from './CrmView';
+import JobCodeView from './JobCodeView';
+import { localCodeTableLog, type CodeTableVersion } from './codeTableLog';
 
-const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['crm', '顧客管理'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['rep', '外部提出'], ['set', '設定']] as const;
+const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['crm', '顧客管理'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['rep', '外部提出'], ['job', '職種コード'], ['set', '設定']] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** reader：シートを読む関数。null＝読めない、undefined＝確認中 */
@@ -41,6 +43,7 @@ export default function App({ reader, writer = null, drive }: { reader?: SheetRe
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [sync, setSync] = useState<SyncResult | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [codeHist, setCodeHist] = useState<CodeTableVersion[]>(() => localCodeTableLog.load());
   const [syncErr, setSyncErr] = useState('');
   const today = todayJst();
 
@@ -68,6 +71,7 @@ export default function App({ reader, writer = null, drive }: { reader?: SheetRe
       const at = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19) + '+09:00';
       const r = await syncAll(reader, snapshot ?? { candidates: [], selections: [] }, events, at);
       setSync(r);
+      if (r.codeTable) setCodeHist(localCodeTableLog.record(r.codeTable, at));
       setSnapshot(r.snapshot);
       if (r.status.every(s => !s.ok)) setSyncErr('どのシートも読めませんでした。Google Sheets コネクタの許可を確認してください。');
     } catch (e) {
@@ -127,7 +131,8 @@ export default function App({ reader, writer = null, drive }: { reader?: SheetRe
             canSync={reader === undefined ? null : !!reader} syncing={syncing} onSync={() => void runSync()} sync={sync} events={events.events}
             drive={{ ...driveSt, canDrive: drive === undefined ? null : !!drive, onLoad: () => void loadDrive(), folderName: DRIVE_FOLDER.name, folderUrl: `https://drive.google.com/drive/folders/${DRIVE_FOLDER.id}` }} />
         )}
-        {tab === 'rep' && <ReportView snapshot={snapshot} opt={opt} months={monthsAsc} m={m} />}
+        {tab === 'rep' && <ReportView snapshot={snapshot} opt={opt} months={monthsAsc} m={m} codeTable={sync?.codeTable} />}
+        {tab === 'job' && <JobCodeView sync={sync} history={codeHist} />}
         {tab === 'set' && <SettingsView s={settings} months={monthsAsc} append={appendSettings} />}
       </main>
     </>

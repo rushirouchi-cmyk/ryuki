@@ -6,8 +6,9 @@
 import { monthList, ymd, type Row } from '../ingest/util';
 import { channelOf, CHANNELS } from './channel';
 import { hrMetrics, type HrOptions } from './hr';
+import { focusJobOf, UNCONFIRMED, type CodeTable } from './jobcode';
 
-export const DEFINITION_VERSION = 'v1（2026-12-08）';
+export const DEFINITION_VERSION = 'v2（2026-12-08）';
 
 export type Dimension = 'channel' | 'job' | 'placement';
 export const DIMENSION_LABEL: Record<Dimension, string> = { channel: '流入元別', job: '職種別', placement: '決定先求人別' };
@@ -32,7 +33,7 @@ export const DEFINITIONS: string[] = [
   '入社：入社日が期間内の選考の件数',
   '売上（万円）：入社日が期間内の選考の 提示年収×手数料率（手数料率が空欄の選考は標準手数料率）。返戻金は差し引いていない',
   '流入元別：候補者の流入元（最初の接点）。空欄は「未設定」',
-  '職種別：候補者の「重点職種（確定）」。空欄は「未確定」',
+  '職種別：候補者の確定コード（主）を職種コード表で重点職種に置き換えたもの（コード表の版は提出物に記載）。確定コードが空欄は「未確定」、表にないコードは「コード表にないコード」',
   '決定先求人別：内定または入社が期間内にある選考の求人。企業名を出さない設定では求人名だけ',
   '期間：月、または四半期（暦の3か月）。日付は日本時間',
   '少数の扱い：1〜4の件数は「1〜4」と表示する。入社が1〜4の行の売上は表示しない。列の中で伏せたセルが1つだけのときは、合計から逆算できないよう次に小さい値も伏せる（補助秘匿）。合計行も同じ規則',
@@ -76,11 +77,12 @@ function sum(cands: Row[], sel: Row[], months: string[], opt: HrOptions): Counts
   }).reduce(add, zero());
 }
 
-const jobOf = (c: Row) => String(c['重点職種（確定）'] ?? '').trim() || '未確定';
+/** コード表がないとき（読めなかったとき）は、シートの「重点職種（確定）」列（同じ表を引く数式）を使う */
+const jobOfFn = (t?: CodeTable) => (t ? (c: Row) => focusJobOf(c, t) : (c: Row) => String(c['重点職種（確定）'] ?? '').trim() || UNCONFIRMED);
 
 /** 切り口ごとの集計（伏せる前の値） */
 export function reportRows(
-  cands: Row[], sel: Row[], p: Period, dim: Dimension, opt: HrOptions, o: { showCompany?: boolean } = {},
+  cands: Row[], sel: Row[], p: Period, dim: Dimension, opt: HrOptions, o: { showCompany?: boolean; codeTable?: CodeTable } = {},
 ): ReportRow[] {
   const months = periodMonths(p);
   if (dim === 'placement') {
@@ -98,10 +100,10 @@ export function reportRows(
     return [...groups].map(([key, ss]) => ({ key, counts: sum(cands, ss, months, opt) }))
       .sort((a, b) => b.counts.joins - a.counts.joins || b.counts.offers - a.counts.offers || a.key.localeCompare(b.key, 'ja'));
   }
-  const keyOf = dim === 'channel' ? (c: Row) => channelOf(c['流入元']) : jobOf;
+  const keyOf = dim === 'channel' ? (c: Row) => channelOf(c['流入元']) : jobOfFn(o.codeTable);
   const keys: string[] = dim === 'channel' ? [...CHANNELS] : [];
   for (const c of cands) { const k = keyOf(c); if (!keys.includes(k)) keys.push(k); }
-  if (dim === 'job') keys.sort((a, b) => (a === '未確定' ? 1 : b === '未確定' ? -1 : a.localeCompare(b, 'ja')));
+  if (dim === 'job') { const last = (k: string) => (k === UNCONFIRMED ? 2 : k === 'コード表にないコード' ? 1 : 0); keys.sort((a, b) => last(a) - last(b) || a.localeCompare(b, 'ja')); }
   return keys.map(key => {
     const cs = cands.filter(c => keyOf(c) === key);
     const ids = new Set(cs.map(c => c['候補者ID']));

@@ -1,5 +1,6 @@
 /** 外部提出（M5）：期間と切り口を選んで確認 → スナップショットに固定 → xlsx / PDF。表示と操作だけ */
 import { useMemo, useState } from 'react';
+import type { CodeTable } from '../metrics/jobcode';
 import type { HrOptions } from '../metrics/hr';
 import { DIMENSION_LABEL, periodLabel, quarterOf, type Dimension, type Period } from '../metrics/report';
 import { buildSnapshot, diffCells, localReportStore, metaLines, tableOf, type ExportRecord, type ReportSnapshot } from '../report/snapshot';
@@ -28,8 +29,8 @@ function SnapTable({ s }: { s: ReportSnapshot }) {
   );
 }
 
-export default function ReportView({ snapshot, opt, months, m }: {
-  snapshot: Snapshot | null; opt: Required<HrOptions>; months: string[]; m: string;
+export default function ReportView({ snapshot, opt, months, m, codeTable }: {
+  snapshot: Snapshot | null; opt: Required<HrOptions>; months: string[]; m: string; codeTable?: CodeTable;
 }) {
   const [kind, setKind] = useState<Period['kind']>('month');
   const [pm, setPm] = useState(m);
@@ -48,7 +49,7 @@ export default function ReportView({ snapshot, opt, months, m }: {
   if (!snapshot) return <p className="note">人材紹介のデータがまだありません。「取り込み・同期」タブでCA別シートを読み込んでください。</p>;
 
   const make = (at: string, seq: number, p = period, d = dim, sc = showCompany, supersedes?: string) =>
-    buildSnapshot({ cands: snapshot.candidates, sel: snapshot.selections, period: p, dimension: d, showCompany: sc, opt, by: ANON, at, seq, supersedes });
+    buildSnapshot({ cands: snapshot.candidates, sel: snapshot.selections, period: p, dimension: d, showCompany: sc, opt, by: ANON, at, seq, supersedes, codeTable });
   const seqOf = (at: string) => snaps.filter(s => s.createdAt.slice(0, 10) === at.slice(0, 10)).length + 1;
   const preview = make(nowJst(), 0);
 

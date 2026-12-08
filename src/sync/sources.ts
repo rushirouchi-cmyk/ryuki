@@ -19,6 +19,8 @@ export const SOURCES: SheetSource[] = [
 
 /** 候補者タブ：A=候補者ID, C〜E=担当者・流入元・初回面談日, G〜L=年収〜次回接点日, W〜AE=面談・職種コード */
 export const CANDIDATE_RANGES = ['候補者!A1:A', '候補者!C1:E', '候補者!G1:L', '候補者!W1:AE'];
+/** 職種コードタブ（コード表。候補者の情報は入っていない）：A=コード, B=大区分, C=小区分, D=重点職種, E=備考（M7） */
+export const CODE_TABLE_RANGE = '職種コード!A1:E';
 /** 選考タブ：A=候補者ID, C〜R=担当者〜辞退理由, T=次の一手の期限（B=氏名, S=次の一手 は読まない） */
 export const SELECTION_RANGES = ['選考!A1:A', '選考!C1:R', '選考!T1:T'];
 

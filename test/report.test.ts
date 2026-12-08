@@ -73,7 +73,7 @@ describe('スナップショット', () => {
   it('版・定義・設定を埋め込み、企業名の設定は決定先求人のときだけ', () => {
     const s = snap();
     expect(s.id).toBe('R-20261208-002');
-    expect(s.definitionVersion).toMatch(/^v1/);
+    expect(s.definitionVersion).toMatch(/^v2/);
     expect(s.showCompany).toBe(false);
     expect(s.columns.map(c => c.label)).toEqual(['面談', '推薦', '初回面接', '内定', '入社', '売上（万円）']);
     expect(tableOf(s).rows.find(r => r[0] === 'Indeed')).toEqual(['Indeed', '1〜4', '1〜4', '0', '0', '0', '0']);
