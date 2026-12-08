@@ -24,11 +24,12 @@ import SettingsView from './SettingsView';
 import ReportView from './ReportView';
 import CrmView from './CrmView';
 import JobCodeView from './JobCodeView';
+import HelpView from './HelpView';
 import { localCodeTableLog, type CodeTableVersion } from './codeTableLog';
 import type { AskJson } from './aiSample';
 import { aiRunLog, type AiRun } from './aiRunLog';
 
-const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['crm', '顧客管理'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['rep', '外部提出'], ['job', '職種コード'], ['set', '設定']] as const;
+const TABS = [['all', '全体進捗'], ['hr', '人材紹介'], ['crm', '顧客管理'], ['ad', '求人広告運用'], ['imp', '取り込み・同期'], ['rep', '外部提出'], ['job', '職種コード'], ['set', '設定'], ['help', '使い方']] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** reader：シートを読む関数。null＝読めない、undefined＝確認中 */
@@ -137,6 +138,7 @@ export default function App({ reader, writer = null, drive, ask }: { reader?: Sh
         )}
         {tab === 'rep' && <ReportView snapshot={snapshot} opt={opt} months={monthsAsc} m={m} codeTable={sync?.codeTable} />}
         {tab === 'job' && <JobCodeView sync={sync} history={codeHist} ask={ask} aiRuns={aiRuns} onAiRun={r => setAiRuns([...aiRunLog.append(r)])} />}
+        {tab === 'help' && <HelpView />}
         {tab === 'set' && <SettingsView s={settings} months={monthsAsc} append={appendSettings} />}
       </main>
     </>

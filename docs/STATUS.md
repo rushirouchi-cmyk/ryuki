@@ -1,6 +1,6 @@
 # 開発状況（採用KPI管理システム）
 
-最終更新：2026-12-08（M7：AI推定の試験運用〈求人側の情報だけ〉を追加）。機能を実装したり仕様を変えたりしたら、このファイルを同じコミットで直す。
+最終更新：2026-12-08（試作版として納品。使い方タブ・DELIVERY.md を追加）。機能を実装したり仕様を変えたりしたら、このファイルを同じコミットで直す。
 
 ## 1. 現在のシステム構成
 
@@ -12,7 +12,7 @@
 | シート同期 | `src/sync/`。CA別シートを許可リストの列だけ読む → 検証 → 出来事（イベント）化。読み込み関数（`SheetReader`）は差し替え式 | サーバー側の定期ジョブ（Google API）→ Postgres |
 | 保存 | なし（ブラウザのメモリ。再読み込みで消える）。設定の変更履歴、外部提出のスナップショットと出力の記録だけ localStorage（`SettingsStore`・`ReportStore` で差し替え式） | Supabase Postgres＋行レベルセキュリティ |
 | 認証・権限 | なし | Google Workspace ログイン（社内ドメイン）、ロール admin / ca / ads |
-| 公開 | Claude のアーティファクト（後内さんだけが開ける非公開ページ）：https://claude.ai/artifact/JcBn77PMeogmFduEooQbFo 。Google Sheets コネクタ（get_values・update_values）でCA別シートを読み書きし、Google Drive コネクタ（search_files・download_file_content）でCSV置き場のフォルダを読み、sample 機能（閲覧者の Claude）で職種コードのAI推定を行い、downloads 機能で xlsx・PDF を保存する |
+| 公開 | 試作版として納品・運用中（DELIVERY.md、D-53）。Claude のアーティファクト（後内さんだけが開ける非公開ページ）：https://claude.ai/artifact/JcBn77PMeogmFduEooQbFo 。Google Sheets コネクタ（get_values・update_values）でCA別シートを読み書きし、Google Drive コネクタ（search_files・download_file_content）でCSV置き場のフォルダを読み、sample 機能（閲覧者の Claude）で職種コードのAI推定を行い、downloads 機能で xlsx・PDF を保存する |
 | 定期処理 | Claude の定期タスク「採用KPI 朝の通知」（平日 7:49 JST）が開発の会話を起こして `npm run job` を動かし、Gmail に下書きを作る（docs/OPERATIONS.md、D-52） | サーバーの定期ジョブ | ホスティングは未決（DESIGN.md 未決事項6） |
 
 ### ディレクトリ
@@ -24,6 +24,7 @@ docs/DATA_MODEL.md   データベース構造（予定）と、今のメモリ�
 docs/SHEET_SCHEMA.md 転職者管理シートの列とCA別ファイルの運用
 docs/DECISIONS.md    過去の重要な設計判断とその理由
 docs/OPERATIONS.md   定期処理の運用手順
+docs/DELIVERY.md     試作版の納品物・確認済みのこと・制限
 docs/STATUS.md       このファイル
 src/ingest/          CSV：まとめて取り込み(files)・判定(detect)・解析(parsers)・冪等ストア(store)・整合チェック(checks)・SHA-256・シートの許可リスト(sheet)
 src/metrics/         指標：広告(ad)・人材紹介(hr)・流入元別と粗利(channel)・粗利率の月別上書きと実費(margin)・外部提出の集計と少数セル(report)・職種コード(jobcode)
@@ -32,7 +33,7 @@ src/jobs/            定期処理（M6）：宛先とフォルダ(config)・メ�
 src/report/          外部提出：スナップショット(snapshot)・xlsx・PDF(pdf)
 src/sync/            シート同期：同期元と書ける列(sources)・読み込み(read)・検証(validate)・出来事(events)・入力漏れ(alerts)・まとめ(index)・書き戻し(write)・コード表の選択(codes)
 src/views/           画面用データ：広告(ads)・人材紹介(hr)・顧客管理のタブ(crm)・職種コード(jobcode)
-src/ui/              画面：App（タブ）・各ビュー・設定・プレビュー入口・コネクタ読み込み(mcpReader・mcpDrive)
+src/ui/              画面：App（タブ）・各ビュー・使い方(HelpView)・設定・プレビュー入口・コネクタ読み込み(mcpReader・mcpDrive)
 app/                 Next.js の入口（シート同期なしで表示）
 test/                vitest。架空データのみ
 prototype/           旧版（単一HTML）。計算の参照元。変更しない
@@ -118,7 +119,8 @@ docs/architecture.md ほか（DESIGN/SPEC/... 以外の docs）と mcp-server/, 
 ### 5.2 後内さんに確認すること
 - M7：職種コードタブで、版・一致率・表にないコードの出方がよいか
 - AI推定：職種コードタブで「AI推定を実行」を押し、一致率が出るか（課題27）。経歴を使う案に進むなら、契約（学習・保存期間・DPA）と候補者向けの利用目的の確認
-- 未決事項6（ホスティング）→ 決まれば M0
+- 未決事項6（本番のホスティングと契約名義・費用上限）→ 決まれば M0。当面は試作版で運用（D-53）
+- 公開ページを CA と共有するか（共有はページの共有設定から後内さんが行う。課題21）
 - 未決事項7（AI推定を本番に使う一致率の基準）、未決事項8（企業名：求人名の共有ビュー）、未決事項9（不動産コードの細分類）
 - 外部提出：少数セルの規則（D-27）、決定先求人の企業名を既定で出さないこと（D-28）、四半期が暦の3か月でよいか（D-30）、率・粗利を出さないこと（D-31）
 
